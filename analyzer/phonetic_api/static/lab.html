@@ -43,7 +43,10 @@ details summary{cursor:pointer;color:var(--brand);font-weight:700;margin-top:8px
 
 <section class="card">
   <h2>녹음</h2>
-  <p class="small muted" id="hint">첫 시험: 목표 단어는 비워 두고 <b>가방 · 까방 · 카방</b>을 하나씩 녹음해요. 녹음마다 아래에서 ‘내가 낸 소리’를 눌러 표시해요.</p>
+  <p class="small muted" id="hint">시험 묶음을 고르고, 단어를 하나씩 녹음해요. 녹음마다 아래에서 ‘내가 낸 소리’를 눌러 표시해요. 틀리게 내는 단어(타과·후박 등)는 일부러 그렇게 말해요.</p>
+  <div class="row" style="margin-bottom:6px"><label class="small" for="setSel"><b>시험 묶음</b></label>
+    <select id="setSel" style="font:inherit;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);min-height:44px;max-width:100%"></select></div>
+  <div id="setWords" class="row small" style="margin-bottom:10px"></div>
   <button class="primary" id="recBtn">녹음하기</button>
   <div class="meter"><i id="lvl"></i></div>
   <div class="row" style="margin-top:10px">
@@ -62,7 +65,7 @@ details summary{cursor:pointer;color:var(--brand);font-weight:700;margin-top:8px
 <div id="list"></div>
 
 <section class="card" id="summaryCard" hidden>
-  <h2>지금까지 녹음 정리 — 첫소리</h2>
+  <h2>지금까지 녹음 정리</h2>
   <p class="small muted">‘모델 일치’는 모델끼리 같은 답을 냈는지이고, ‘맞음’은 내가 표시한 실제 소리와 같은지예요. 모델들이 같이 틀리면 일치해도 틀린 거예요.</p>
   <div class="scroll"><table id="sumTable"></table></div>
   <div id="sumStats" class="small" style="margin-top:8px"></div>
@@ -78,6 +81,29 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const ONSETS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const firstOnset = (w) => { const c = (w || '').trim().charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) return null; const o = ONSETS[Math.floor(c / 588)]; return o === 'ㅇ' ? '(없음)' : o; };
 let models = [], chosen = [], recs = [], recording = null;
+// 시험 묶음: [이름, 무엇을 보는지, 단어들]. 단어는 '실제로 낼 소리' — 비단어는 일부러 그렇게 말한다.
+const SETS = [
+  ['ㄱ·ㄲ·ㅋ', '첫소리 세기', ['가방', '까방', '카방']],
+  ['ㄷ·ㄸ·ㅌ', '첫소리 세기', ['달', '딸', '탈']],
+  ['ㅂ·ㅃ·ㅍ', '첫소리 세기', ['불', '뿔', '풀']],
+  ['ㅈ·ㅉ·ㅊ', '첫소리 세기', ['자다', '짜다', '차다']],
+  ['ㅅ·ㅆ', '첫소리 세기', ['사다', '싸다']],
+  ['ㅅ이 다른 소리로', '첫소리 바뀜 (사과→타과 등)', ['사과', '타과', '수박', '후박', '사랑해', '다랑해']],
+  ['자리 바뀜', '첫소리 자리 (ㄱ↔ㄷ, ㄴ↔ㄹ, ㅁ↔ㅂ)', ['고기', '도기', '나비', '라비', '모자', '보자']],
+  ['가운데 소리', '둘째 글자 바뀜', ['선생님', '선댕님', '김치', '김티', '우산', '우탄']],
+  ['받침 빠짐', '끝소리', ['산', '사', '밥', '바', '감자', '가자', '학교', '하교']],
+  ['소리 더해짐', '없는 소리가 끼어듦', ['사', '스하', '밥', '바브', '곰', '고므']],
+  ['모음', '모음 바뀜', ['오이', '어이', '우유', '으유', '포도', '퍼도']],
+  ['정상 변동', '오류가 아닌 발음 (국물은 [궁물]이 맞음)', ['국물', '신라', '같이', '좋다', '학교']],
+];
+let setIdx = 0;
+const setWords = () => SETS[setIdx][2];
+const doneWords = () => new Set(recs.filter((x) => x.truth).map((x) => x.truth));
+function renderSet() {
+  $('setSel').innerHTML = SETS.map((s, i) => `<option value="${i}" ${i === setIdx ? 'selected' : ''}>${esc(s[0])} — ${esc(s[1])}</option>`).join('');
+  const done = doneWords();
+  $('setWords').innerHTML = '말할 단어: ' + setWords().map((w) => `<span class="chip ${done.has(w) ? 'ok' : ''}">${esc(w)}${done.has(w) ? ' ✓' : ''}</span>`).join('');
+}
 
 async function loadModels() {
   try {
@@ -133,7 +159,7 @@ async function send(blob, name) {
   try {
     const r = await fetch(API + '/api/phoneme/recognize', { method: 'POST', body: fd }); const d = await r.json();
     if (!r.ok) throw new Error(JSON.stringify(d.detail ?? d));
-    recs.unshift({ n: recs.length + 1, url: URL.createObjectURL(blob), rec: d, truth: null, cmp: null });
+    recs.unshift({ n: recs.length + 1, url: URL.createObjectURL(blob), rec: d, truth: null, cmp: null, set: SETS[setIdx][0] });
     $('status').textContent = ''; render();
   } catch (e) { $('status').textContent = '실패: ' + e.message; }
   finally { $('recBtn').disabled = false; }
@@ -166,11 +192,11 @@ function card(x, i) {
   <div class="small" style="margin:6px 0">이번 녹음에 응답한 모델: <b>${rs.map((r) => esc(r.model.id)).join(' · ') || '없음'}</b>
   ${res.failedModels?.length ? `<br><span style="color:var(--coral)">실패해서 뺀 모델: ${res.failedModels.map((f) => esc(f.id)).join(', ')}</span>` : ''}</div>
   <div class="truth row small" data-i="${i}">내가 낸 소리:
-    ${['가방', '까방', '카방'].map((w) => `<button data-w="${w}" class="${x.truth === w ? 'on' : ''}">${w}</button>`).join('')}
-    <button data-w="?">직접 입력</button>${x.truth && !['가방', '까방', '카방'].includes(x.truth) ? `<span class="chip">${esc(x.truth)}</span>` : ''}</div>
+    ${setWords().map((w) => `<button data-w="${w}" class="${x.truth === w ? 'on' : ''}">${w}</button>`).join('')}
+    <button data-w="?">직접 입력</button>${x.truth && !setWords().includes(x.truth) ? `<span class="chip">${esc(x.truth)}</span>` : ''}</div>
   <div class="scroll" style="margin-top:8px"><table><tr><th>모델</th><th>첫소리</th><th>들린 소리 (한글 추정)</th></tr>
   ${rs.map((r) => `<tr><td><b>${esc(r.model.id)}</b><div class="small muted">${esc(r.model.output_unit)}${r.normalized.derivedFromSpelling ? ' · 받아쓰기(기준선)' : ''}</div></td>
-    <td>${onsetCell(r, tOn)}</td><td><div class="big">${esc(r.normalized.hangulEstimate.text || '—')}</div><div class="mono">원본: ${esc(r.raw.text || '(없음)')}</div></td></tr>`).join('')}
+    <td>${onsetCell(r, tOn)}</td><td><div class="big">${esc(r.normalized.hangulEstimate.text || '—')} ${x.truth ? (r.normalized.hangulEstimate.text === x.truth ? '<span class="chip ok">글자 같음</span>' : '<span class="chip bad">글자 다름</span>') : ''}</div><div class="mono">원본: ${esc(r.raw.text || '(없음)')}</div></td></tr>`).join('')}
   </table></div>
   <div class="small" style="margin-top:6px">모델 일치(첫소리): ${agree == null ? '—' : agree ? '<span class="chip ok">일치</span>' : '<span class="chip unc">갈림</span>'}
    ${tOn ? ` · 실제 첫소리 <b>${esc(tOn)}</b> → 맞은 모델 ${rs.filter((r) => (r.firstConsonant?.jamo ?? null) === tOn).length}/${rs.length}` : ''}</div>
@@ -189,6 +215,7 @@ function cmpBlock(x) {
   </div>`;
 }
 function render() {
+  renderSet();
   $('list').innerHTML = recs.map(card).join('');
   $('list').querySelectorAll('.truth button').forEach((b) => b.onclick = () => {
     const i = +b.parentElement.dataset.i; let w = b.dataset.w;
@@ -211,19 +238,23 @@ function summary() {
   const ids = [...new Set(ok.flatMap((x) => respondedResults(x).map((r) => r.model.id)))];
   const rows = ok.slice().reverse().map((x) => {
     const tOn = x.truth ? firstOnset(x.truth) : null; const by = Object.fromEntries(respondedResults(x).map((r) => [r.model.id, r]));
-    return { n: x.n, truth: x.truth ?? '', tOn, cells: ids.map((id) => by[id] ? (by[id].firstConsonant?.jamo ?? '(없음)') : '응답 없음'), raws: ids.map((id) => by[id]?.firstConsonant?.raw ?? ''), agree: agreeOf(x) };
+    return { n: x.n, set: x.set || '', truth: x.truth ?? '', tOn, cells: ids.map((id) => by[id] ? (by[id].firstConsonant?.jamo ?? '(없음)') : '응답 없음'), raws: ids.map((id) => by[id]?.firstConsonant?.raw ?? ''),
+      heard: ids.map((id) => by[id] ? by[id].normalized.hangulEstimate.text : ''), agree: agreeOf(x) };
   });
-  $('sumTable').innerHTML = `<tr><th>#</th><th>내가 낸 소리</th>${ids.map((id) => `<th>${esc(id)}</th>`).join('')}<th>모델 일치</th></tr>` +
-    rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.truth || '—')}${r.tOn ? ` (${esc(r.tOn)})` : ''}</td>${r.cells.map((c, k) => `<td><span class="chip ${r.tOn == null || c === '응답 없음' ? '' : c === r.tOn ? 'ok' : 'bad'}">${esc(c)}</span> <span class="mono">${esc(r.raws[k])}</span></td>`).join('')}<td>${r.agree == null ? '—' : r.agree ? '일치' : '갈림'}</td></tr>`).join('');
-  const lab = rows.filter((r) => r.tOn);
-  const per = ids.map((id, k) => { const xs = lab.filter((r) => r.cells[k] !== '응답 없음'); return `${esc(id)} ${xs.filter((r) => r.cells[k] === r.tOn).length}/${xs.length}`; });
+  $('sumTable').innerHTML = `<tr><th>#</th><th>내가 낸 소리</th>${ids.map((id) => `<th>${esc(id)}<div class="small muted">첫소리 · 들린 글자</div></th>`).join('')}<th>모델 일치</th></tr>` +
+    rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.truth || '—')}${r.tOn ? ` (${esc(r.tOn)})` : ''}<div class="small muted">${esc(r.set)}</div></td>${r.cells.map((c, k) => `<td><span class="chip ${r.tOn == null || c === '응답 없음' ? '' : c === r.tOn ? 'ok' : 'bad'}">${esc(c)}</span> <span class="mono">${esc(r.raws[k])}</span><div><span class="chip ${!r.truth || !r.heard[k] ? '' : r.heard[k] === r.truth ? 'ok' : 'bad'}">${esc(r.heard[k] || '—')}</span></div></td>`).join('')}<td>${r.agree == null ? '—' : r.agree ? '일치' : '갈림'}</td></tr>`).join('');
+  const lab = rows.filter((r) => r.truth);
+  const per = ids.map((id, k) => { const xs = lab.filter((r) => r.cells[k] !== '응답 없음'); return `<b>${esc(id)}</b> 첫소리 ${xs.filter((r) => r.cells[k] === r.tOn).length}/${xs.length} · 글자 전체 ${xs.filter((r) => r.heard[k] === r.truth).length}/${xs.length}`; });
   const agreeWrong = lab.filter((r) => r.agree && r.cells.every((c) => c !== r.tOn)).length;
-  $('sumStats').innerHTML = lab.length ? `실제 소리를 표시한 녹음 ${lab.length}개 · 첫소리 맞음: ${per.join(' · ')}<br>모델이 <b>모두 일치했는데 모두 틀린</b> 녹음: ${agreeWrong}개` : '녹음마다 ‘내가 낸 소리’를 누르면 정답 대비 결과가 나와요.';
-  window.__csv = [['n', 'truth', 'truthOnset', ...ids.flatMap((id) => [id + '_onset', id + '_raw']), 'modelsAgree'], ...rows.map((r) => [r.n, r.truth, r.tOn ?? '', ...r.cells.flatMap((c, k) => [c, r.raws[k]]), r.agree == null ? '' : r.agree])].map((a) => a.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const bySet = [...new Set(lab.map((r) => r.set))].map((st) => { const xs = lab.filter((r) => r.set === st); return `${esc(st)}: ` + ids.map((id, k) => `${esc(id)} ${xs.filter((r) => r.heard[k] === r.truth).length}/${xs.length}`).join(' · '); });
+  $('sumStats').innerHTML = lab.length ? `실제 소리를 표시한 녹음 ${lab.length}개<br>${per.join('<br>')}<br>모델이 <b>첫소리에서 모두 일치했는데 모두 틀린</b> 녹음: ${agreeWrong}개${bySet.length > 1 ? '<br><span class="muted">묶음별 글자 전체 일치 — ' + bySet.join(' / ') + '</span>' : ''}` : '녹음마다 ‘내가 낸 소리’를 누르면 정답 대비 결과가 나와요.';
+  window.__csv = [['n', 'set', 'truth', 'truthOnset', ...ids.flatMap((id) => [id + '_onset', id + '_raw', id + '_heard']), 'modelsAgree'], ...rows.map((r) => [r.n, r.set, r.truth, r.tOn ?? '', ...r.cells.flatMap((c, k) => [c, r.raws[k], r.heard[k]]), r.agree == null ? '' : r.agree])].map((a) => a.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
 }
 $('csvBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + (window.__csv || '')], { type: 'text/csv' })); a.download = 'malang-lab.csv'; a.click(); };
 $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(window.__csv || ''); $('copyBtn').textContent = '복사됨'; } catch { $('copyBtn').textContent = '복사 안 됨'; } };
 if (!window.isSecureContext) $('micNote').textContent = '지금 주소는 보안 연결(https)이 아니라 휴대폰 브라우저는 마이크를 막아요. PC는 http://localhost 로, 휴대폰은 `python -m phonetic.lab --https` 주소로 열어요. 녹음 파일 올리기는 어디서나 돼요.';
+$('setSel').onchange = (e) => { setIdx = +e.target.value; $('target').value = setWords()[0]; render(); };
+renderSet();
 loadModels();
 }
 </script>
