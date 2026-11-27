@@ -112,6 +112,8 @@ export interface AnalysisResult {
     holdSec?: number;
     reason?: string;
   } | null;
+  phonetic?: PhoneticResult;
+  legacy?: { heard: string | null; passed: boolean | null; model: string | null };
   rivalCheck?: { model: string; words: number; changed: { symbol: string; syl: number; heardAs: string; gap: number }[]; agree: { symbol: string; syl: number; heardAs: string; gap: number }[]; rescued: { symbol: string; syl: number; asrHeard: string; gap: number }[] };
   phoneCheck?: { model: string; checked: number; disagree: { symbol: string; syl: number; heardAs: string }[]; agree: { symbol: string; syl: number; heardAs: string }[] };
   acousticChecks?: { symbol: string; syl: number; reason: 'no_hiss' | 'low_hiss'; hissSec: number; centroidKHz: number | null }[];
@@ -224,4 +226,20 @@ export interface ApiError {
   code?: string;
   attempts?: number;
   max?: number;
+}
+
+/** 새 음소 엔진 결과 (analyzer/phonetic/bridge.py) */
+export interface PhoneticResult {
+  schemaVersion: string;
+  mode: 'primary' | 'shadow' | 'unavailable' | 'error';
+  leadModel?: string;
+  respondedModels: string[];
+  failedModels?: { id: string; error: string }[];
+  heard?: string | null;
+  heardByModel?: Record<string, { hangul: string; approximate: boolean; raw: string }>;
+  slots?: { jamo: string; pos: string; syl: number; verdict: 'same' | 'different' | 'uncertain'; reason: string | null; heardAs: string | null; byModel: Record<string, string | null> }[];
+  agreement?: 'consensus' | 'single_model';
+  summary?: { same: number; different: number; uncertain: number };
+  passed?: boolean | null;
+  reason?: string;
 }

@@ -1,4 +1,5 @@
 'use client';
+import { FEATURES } from '@/config/features';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -198,11 +199,13 @@ function Home({ plan }: { plan: TodayPlan }) {
             {plan.warmup.done ? '✓ 발성 준비 끝' : '1분 발성 준비'}
           </Link>
         )}
-        <Link href="/script" className="flex min-h-[48px] items-center justify-center rounded-2xl bg-white text-sm font-bold text-brand-dark shadow-chip">
-          내 글로 연습
-        </Link>
+        {FEATURES.script && (
+          <Link href="/script" className="flex min-h-[48px] items-center justify-center rounded-2xl bg-white text-sm font-bold text-brand-dark shadow-chip">
+            내 글로 연습
+          </Link>
+        )}
       </div>
-      {plan.weeklyDue.length > 0 && (
+      {FEATURES.weekly && plan.weeklyDue.length > 0 && (
         <Link href={`/weekly/${encodeURIComponent(plan.weeklyDue[0])}`} className="mx-5 mt-3 flex items-center justify-between rounded-2xl bg-lime px-4 py-3 text-sm text-lime-ink">
           <span>
             <b>일주일 체크</b> · {plan.weeklyDue[0]} 기초선 단어 3개로 비교해요
@@ -361,7 +364,7 @@ function Dashboard({ plan }: { plan: TodayPlan }) {
                 {plan.warmup.done ? '✓ 발성 준비 끝' : '1분 발성 준비 →'}
               </Link>
             )}
-            {plan.weeklyDue[0] && (
+            {FEATURES.weekly && plan.weeklyDue[0] && (
               <Link href={`/weekly/${encodeURIComponent(plan.weeklyDue[0])}`} className="rounded-2xl bg-lime p-4 text-sm font-bold text-lime-ink">
                 일주일 체크 · {plan.weeklyDue[0]} →
               </Link>

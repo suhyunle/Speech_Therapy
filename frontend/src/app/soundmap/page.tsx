@@ -1,4 +1,5 @@
 'use client';
+import { navVisible } from '@/config/features';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -93,7 +94,7 @@ export default function SoundMapPage() {
               ['/smeter', 'ㅅ 쉬익 미터 →', '바람 높이를 kHz로 실시간 표시'],
               ['/soundmap/textures', '소리 모양 사전 →', '바람 · 터짐 · 울림을 움직임으로'],
               ['/voice', '억양 · 길이 →', '음높이 곡선 · 글자 길이 막대'],
-            ].map(([h, t, d]) => (
+            ].filter(([h]) => navVisible(h)).map(([h, t, d]) => (
               <Link key={h} href={h} className="flex flex-col gap-0.5 rounded-2xl bg-white p-4 shadow-chip">
                 <b className="text-sm">{t}</b>
                 <span className="text-xs text-muted">{d}</span>

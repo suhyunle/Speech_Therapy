@@ -161,7 +161,68 @@ def analyze(
     result["feedback"] = fb.build(cmp, issue, target_sounds, seed)
     if issue == "mismatch":
         result["passed"] = None
+    _attach_phonetic(result, x, target_text, target_pron, target_sounds, exercise, seed)
     return result
+
+
+def _attach_phonetic(result: dict, x, target_text: str, target_pron: str, target_sounds: list[str], exercise: str | None, seed: int = 0) -> None:
+    """새 음소 엔진(analyzer/phonetic) 결과를 붙인다. primary 일 때만 '들린 대로'와 통과 여부를 바꾼다.
+    받아쓰기 결과는 지우지 않고 legacy 로 남긴다. 소리만 내는 연습(스— 등)은 음향 측정이 판정하므로 건드리지 않는다."""
+    if exercise in NONWORD_EXERCISES or result["quality"].get("issue"):
+        return
+    try:
+        from phonetic import bridge
+    except Exception:  # noqa: BLE001 — 엔진 패키지가 없으면 기존 그대로
+        return
+    ph = bridge.run(x, target_text, target_pron, target_sounds)
+    if ph is None:
+        return
+    result["phonetic"] = ph
+    if ph.get("mode") != "primary":
+        return
+    result["legacy"] = {"heard": result["heard"], "passed": result["passed"], "model": result["model"], "phonemes": result.get("phonemes"),
+                        "soundVerdicts": result.get("soundVerdicts"), "feedback": result.get("feedback")}
+    result["heard"] = ph["heard"]
+    # 기존 화면(한 소리씩 비교·응원 문구·소리별 통과)이 그대로 쓰도록 같은 형식으로 바꿔 넣는다
+    cmp = _ops_from_slots(target_pron, ph["slots"])
+    result["phonemes"] = cmp
+    result["soundVerdicts"] = al.sound_verdicts(cmp["ops"], target_sounds) if target_sounds else None
+    passed = ph["passed"]
+    # 음향 검사(바람 소리 없음 등)가 걸린 소리는 '확실하지 않음'으로 두고 통과로 뒤집지 않는다
+    for c in result.get("acousticChecks") or []:
+        for o in cmp["ops"]:
+            if o["target"] and o["target"]["symbol"] == c["symbol"] and o["target"]["syl"] == c["syl"] and o["type"] == "same":
+                o["type"], o["reason"] = "unsure", c["reason"]
+                passed = None if passed else passed
+    result["passed"] = passed
+    result["feedback"] = fb.build(cmp, None, target_sounds, seed)
+    result["model"] = "phonetic:" + "+".join(ph["respondedModels"])
+    result["limits"] = [l for l in result["limits"] if l != "word_level_asr"] + ["phone_models_unverified"]
+
+
+def _ops_from_slots(target_pron: str, slots: list[dict]) -> dict:
+    """음소 엔진의 목표 소리별 판정 → 기존 비교 형식(ops). 이중모음은 반모음+모음 두 칸을 다시 한 글자로 합친다."""
+    from phonetic.normalize.inventory import DIPHTHONGS
+
+    ops, k = [], 0
+    for p in phonemes(target_pron):
+        n = 2 if (p.pos == "vowel" and p.symbol in DIPHTHONGS) else 1
+        part = slots[k:k + n]
+        k += n
+        vs = [x["verdict"] for x in part]
+        if not part or "uncertain" in vs:
+            ops.append({"target": p.as_dict(), "got": None, "type": "unsure", "reason": next((x["reason"] for x in part if x["reason"]), None)})
+        elif all(v == "same" for v in vs):
+            ops.append({"target": p.as_dict(), "got": p.as_dict(), "type": "same"})
+        else:
+            heard = next((x["heardAs"] for x in reversed(part) if x["verdict"] == "different" and x["heardAs"]), None)
+            if heard in ("j", "w", "ɰ"):
+                heard = None
+            ops.append({"target": p.as_dict(), "got": ({**p.as_dict(), "symbol": heard} if heard else None), "type": "sub" if heard else "del"})
+    total = len(ops)
+    wrong = sum(1 for o in ops if o["type"] in ("sub", "del"))
+    return {"ops": ops, "matched": sum(1 for o in ops if o["type"] == "same"), "total": total, "inserted": 0,
+            "diffRatio": round(wrong / max(total, 1), 3), "source": "phonetic"}
 
 
 NONWORD_EXERCISES = {"forward", "hiss", "hold"}

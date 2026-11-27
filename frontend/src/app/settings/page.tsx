@@ -1,4 +1,5 @@
 'use client';
+import { FEATURES } from '@/config/features';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -155,8 +156,8 @@ export default function SettingsPage() {
               <Row href="/placement" label="진단 다시 하기" />
               <Row href="/start" label="기준 목소리 다시 잡기" />
               <Row href="/lab" label="발음 엔진 실험실 (새 음소 인식)" />
-              {!user?.isGuest && <Row href="/settings/voice-model" label="내 목소리에 맞추기" right={vm.data ? `${Math.min(vm.data.recordings, vm.data.goal)}/${vm.data.goal}` : undefined} />}
-              {!user?.isGuest && <Row href="/settings/research" label="연구 모드 · 기록 내보내기" right={s.data.researchMode ? '켜짐' : undefined} />}
+              {FEATURES.voiceModel && !user?.isGuest && <Row href="/settings/voice-model" label="내 목소리에 맞추기" right={vm.data ? `${Math.min(vm.data.recordings, vm.data.goal)}/${vm.data.goal}` : undefined} />}
+              {FEATURES.research && !user?.isGuest && <Row href="/settings/research" label="연구 모드 · 기록 내보내기" right={s.data.researchMode ? '켜짐' : undefined} />}
               {user?.role === 'ADMIN' && <Row href="/admin" label="관리자 · 단어와 문장 관리" />}
             </Card>
           </div>

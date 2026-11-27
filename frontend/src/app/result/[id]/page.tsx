@@ -1,4 +1,5 @@
 'use client';
+import { PhoneticPanel } from '@/features/record/PhoneticPanel';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -131,7 +132,8 @@ function Result() {
           <Heard target={at.targetText} heard={at.heard} className="font-jua text-[28px]" />
         </div>
       </section>
-      {r?.phonemes && (
+      {r?.phonetic && <PhoneticPanel p={r.phonetic} />}
+      {r?.phonemes && r?.phonetic?.mode !== 'primary' && (
         <Card className="mx-5 mt-3 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-bold">한 소리씩 비교</span>

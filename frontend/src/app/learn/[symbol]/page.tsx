@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { AppShell, BackHeader, Button, Card, Chip, ErrorState, Loading } from '@/components/ui';
+import { Articulation, hasArticulation } from '@/features/articulation/Articulation';
 import { HissKHzMeter } from '@/features/record/HissKHzMeter';
 import { Mouth, SHAPE_OF, VOWEL_LIST, useMouthClock } from '@/features/vowels/Mouth';
 import { useRecorder } from '@/hooks/useRecorder';
@@ -63,13 +64,19 @@ function Lesson() {
         </div>
       </div>
       <div className="flex flex-col gap-3 px-5 pt-4">
-        {isVowel && <VowelMouth symbol={symbol} compare={g.compare?.symbol} />}
-        {d && !isVowel && (
-          <Card className="flex justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={d.src} alt={d.alt} className="h-auto max-h-[220px] w-full max-w-[280px]" />
+        {hasArticulation(symbol) ? (
+          <Card className="overflow-hidden p-0">
+            <Articulation symbol={symbol} />
           </Card>
+        ) : (
+          d && !isVowel && (
+            <Card className="flex justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={d.src} alt={d.alt} className="h-auto max-h-[220px] w-full max-w-[280px]" />
+            </Card>
+          )
         )}
+        {isVowel && <VowelMouth symbol={symbol} compare={g.compare?.symbol} />}
         <Card className="flex flex-col gap-3">
           <div className="flex items-baseline gap-3">
             <span className="font-jua text-[44px] text-brand">{g.cue}—</span>

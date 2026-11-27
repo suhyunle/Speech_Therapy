@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from typing import Callable
 
 from .base import Adapter, Unavailable
@@ -10,6 +11,7 @@ from .base import Adapter, Unavailable
 _FACTORIES: dict[str, tuple[Callable[[], Adapter], dict]] = {}
 _loaded: dict[str, Adapter] = {}
 _errors: dict[str, str] = {}
+_error_at: dict[str, float] = {}
 _lock = threading.Lock()
 
 
@@ -41,13 +43,15 @@ def get(model_id: str) -> Adapter:
     with _lock:
         if model_id in _loaded:
             return _loaded[model_id]
-        if model_id in _errors:
-            raise Unavailable(_errors[model_id])
+        if model_id in _errors and time.time() - _error_at.get(model_id, 0) < 60:
+            raise Unavailable(_errors[model_id])  # 1분 뒤 다시 시도 (모델을 늦게 받는 경우)
         try:
             _loaded[model_id] = _FACTORIES[model_id][0]()
+            _errors.pop(model_id, None)
             return _loaded[model_id]
         except Unavailable as e:
             _errors[model_id] = str(e)
+            _error_at[model_id] = time.time()
             raise
 
 

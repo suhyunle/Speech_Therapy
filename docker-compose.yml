@@ -59,7 +59,10 @@ services:
       RECORDING_KEY: ${RECORDING_KEY}
       STORAGE_DIR: /data/storage
       ASR_THREADS: 2
-    volumes: [recordings:/data/storage:ro]
+      # 음소 엔진을 학습 흐름에 쓰는 방식: auto(기본: ZIPA·slplab 이 응답하면 주, 아니면 기록만) | primary | shadow | off
+      PHONETIC_ENGINE: ${PHONETIC_ENGINE:-auto}
+      PHONETIC_MODELS: ${PHONETIC_MODELS:-zipa-cr-small,allosaurus-np,zipformer-ko}
+    volumes: [recordings:/data/storage:ro, phonetic-models:/models/zipa:ro]
     deploy:
       replicas: 1
 

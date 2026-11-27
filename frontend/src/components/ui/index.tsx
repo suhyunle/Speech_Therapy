@@ -1,4 +1,5 @@
 'use client';
+import { navVisible } from '@/config/features';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
@@ -211,7 +212,7 @@ export function AppShell({ children, nav = true, tabs, wide = false, strip }: { 
           <Link href="/home" className="mb-6 px-2">
             <Logo />
           </Link>
-          {WEB_NAV.map((n) => {
+          {WEB_NAV.filter((n) => navVisible(n.href)).map((n) => {
             const on = path === n.href || path.startsWith(n.href + '/') || (n.href === '/soundmap' && path.startsWith('/learn')) || (n.href === '/progress' && path.startsWith('/records'));
             return (
               <Link key={n.href} href={n.href} aria-current={on ? 'page' : undefined} className={cx('flex min-h-[48px] items-center gap-3 rounded-2xl px-3 text-[15px]', on ? 'bg-brand-soft font-bold text-brand-dark' : 'text-muted hover:bg-bg')}>
