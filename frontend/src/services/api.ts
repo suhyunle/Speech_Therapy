@@ -45,7 +45,18 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers, body });
   } catch {
-    throw new HttpError(0, { statusCode: 0, message: '인터넷 연결을 확인하고 다시 눌러주세요', code: 'OFFLINE' });
+    // 인터넷은 되는데 못 닿으면 서버(API)가 꺼져 있는 것 — 다른 안내를 준다
+    const online = typeof navigator === 'undefined' || navigator.onLine;
+    const local = /localhost|127\.0\.0\.1/.test(API_URL);
+    throw new HttpError(0, {
+      statusCode: 0,
+      message: !online
+        ? '인터넷 연결을 확인하고 다시 눌러주세요'
+        : local
+          ? '서버가 꺼져 있어요. 내 PC에서 sh scripts/dev-up.sh 로 서버를 켠 뒤 다시 눌러주세요'
+          : '서버에 연결하지 못했어요. 잠시 뒤 다시 눌러주세요',
+      code: online ? 'SERVER_UNREACHABLE' : 'OFFLINE',
+    });
   }
   if (res.status === 401 && retry && token && (await refresh())) return api<T>(path, init, false);
   if (!res.ok) {

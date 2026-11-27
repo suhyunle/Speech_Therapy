@@ -82,6 +82,8 @@ python -m phonetic.lab          # 모델 받기(처음 한 번) → http://local
 첫 시험은 목표 단어 없이 **가방 · 까방 · 카방**을 하나씩 녹음 → 모델별 첫소리(ㄱ·ㄲ·ㅋ)와 원본 기호를 표로 비교. 자세한 순서와 확인 범위는 [`docs/phonetic-engine.md`](docs/phonetic-engine.md).
 
 ### 앱 전체로 써 보기 (Docker)
+가장 쉬운 방법: `sh scripts/dev-up.sh` — `.env` 를 만들어 비밀값을 채우고 전체를 띄운다. 로그인·로그인 없이 시작 모두 **API 서버가 떠 있어야** 동작한다 (`npm run dev` 만으로는 랜딩페이지만 보인다).
+
 ```bash
 git clone https://github.com/suhyunle/Speech_Therapy && cd Speech_Therapy
 git checkout feat/phonetic-engine

@@ -85,8 +85,8 @@ export function useAttemptFlow(
       try {
         created = await attemptsApi.create(r.wav, { ...apiMeta, clientId, durationMs: r.durationMs });
       } catch (e) {
-        if (e instanceof HttpError && e.code === 'OFFLINE') {
-          // 인터넷이 끊겼어요: 녹음은 이 기기에 보관, 연결되면 자동으로 올려요
+        if (e instanceof HttpError && (e.code === 'OFFLINE' || e.code === 'SERVER_UNREACHABLE')) {
+          // 인터넷이 끊겼거나 서버에 못 닿았어요: 녹음은 이 기기에 보관, 연결되면 자동으로 올려요
           await offlineQueue.add({ clientId, wav: r.wav, targetText: targetText ?? meta.text ?? '', meta: { ...apiMeta, durationMs: r.durationMs }, createdAt: Date.now() });
           notifyQueueChanged();
           setPhase('offline');
