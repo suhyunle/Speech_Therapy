@@ -1,0 +1,16 @@
+# 단독 실험실(python -m phonetic.lab)에 필요한 최소 패키지 — DB·워커·OCR 없음
+numpy>=2.0
+soundfile==0.14.0
+soxr==1.1.0
+praat-parselmouth==0.4.7
+onnxruntime==1.32.0
+sherpa-onnx==2.0.1
+kaldi-native-fbank==1.23.1
+sentencepiece==0.2.3
+huggingface_hub>=0.30
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+imageio-ffmpeg==0.8.1
+cryptography==50.0.2
+# (선택) slplab·espeak Wav2Vec2:  pip install torch transformers  →  python -m phonetic.lab --slplab

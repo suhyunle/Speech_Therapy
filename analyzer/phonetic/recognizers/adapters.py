@@ -117,7 +117,7 @@ class ZipaOnnx(Adapter):
 
         mp = model_path or zipa_path() or ""
         if not mp or not Path(mp).exists():
-            raise Unavailable("ZIPA ONNX 가 없음: ZIPA_MODEL=…/model.int8.onnx (scripts/fetch_models.py zipa 로 받는다)")
+            raise Unavailable("ZIPA ONNX 가 없음: ZIPA_MODEL=…/model.int8.onnx (python -m phonetic.fetch zipa 로 받는다)")
         try:
             import kaldi_native_fbank as knf
             import onnxruntime as ort

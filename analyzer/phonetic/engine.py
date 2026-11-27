@@ -8,7 +8,35 @@ from .preprocess import check
 from .recognizers.base import Unavailable
 from .schemas import AudioClip
 
+import hashlib
+import json
+import threading
+import time
+import uuid
+from collections import OrderedDict
+
 FRICATIVES = set("ㅅㅆㅈㅊㅎ")
+ONSET_SET = set("ㄱㄲㅋㄷㄸㅌㅂㅃㅍㅈㅉㅊㅅㅆㅎㄴㅁㄹ")
+
+# 같은 녹음을 다시 인식하지 않고 목표만 바꿔 비교하려고 최근 인식 결과를 잠깐 둔다 (메모리, 저장 안 함)
+_CACHE: OrderedDict[str, dict] = OrderedDict()
+_CACHE_MAX = 64
+_lock = threading.Lock()
+
+
+def _digest(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def first_consonant(normalized: dict) -> dict | None:
+    """정규화 음소 중 처음 나온 자음(첫소리 확인용). 원본 기호와 상태를 함께."""
+    for p in normalized["phones"]:
+        if p["kind"] == "consonant" or (p["jamo"] is None and p["kind"] == "other"):
+            return {"jamo": p["jamo"], "raw": p["raw"], "ipa": p["ipa"], "status": p["status"], "score": p["model_score"],
+                    "candidates": p["candidates"][:3], "index": p["i"]}
+        if p["kind"] == "vowel":
+            return {"jamo": None, "raw": None, "ipa": None, "status": "no_initial_consonant", "score": None, "candidates": [], "index": None}
+    return None
 
 
 def recognize(clip: AudioClip, models: list[str] | None = None, inventory_mode: str = "default", top_k: int = 5) -> dict:
@@ -24,10 +52,41 @@ def recognize(clip: AudioClip, models: list[str] | None = None, inventory_mode: 
         except (Unavailable, KeyError) as e:
             out["results"].append({"model": {"id": mid}, "error": f"unavailable: {e}"})
             continue
+        except Exception as e:  # noqa: BLE001 — 추론 중 실패한 모델은 결과에서 빼고 이유를 남긴다
+            out["results"].append({"model": {"id": mid}, "error": f"inference_failed: {type(e).__name__}: {e}"})
+            continue
+        norm = normalize(raw)
         out["results"].append({"model": raw.as_dict()["model"], "raw": {k: v for k, v in raw.as_dict().items() if k != "model"},
-                               "normalized": normalize(raw)})
+                               "normalized": norm, "firstConsonant": first_consonant(norm)})
+    out["respondedModels"] = [r["model"]["id"] for r in out["results"] if "normalized" in r]
+    out["failedModels"] = [{"id": r["model"]["id"], "error": r["error"]} for r in out["results"] if "error" in r]
     out["modelAgreement"] = agreement(out["results"])
     out["status"] = "ok"
+    out["recognitionDigest"] = _digest([r.get("raw") for r in out["results"]])
+    rid = uuid.uuid4().hex[:12]
+    out["recognitionId"] = rid
+    with _lock:
+        _CACHE[rid] = {"t": time.time(), "rec": out}
+        while len(_CACHE) > _CACHE_MAX:
+            _CACHE.popitem(last=False)
+    return out
+
+
+def compare_recognition(recognition_id: str, target_text: str) -> dict | None:
+    """이미 인식한 녹음에 목표만 붙여 비교한다. 인식 결과는 그대로(같은 digest)여야 한다."""
+    with _lock:
+        hit = _CACHE.get(recognition_id)
+    if hit is None:
+        return None
+    rec = hit["rec"]
+    out = {"recognitionId": recognition_id, "recognitionDigest": _digest([r.get("raw") for r in rec["results"]]),
+           "respondedModels": rec["respondedModels"], "compare": {}}
+    for r in rec["results"]:
+        if "normalized" in r:
+            out["compare"][r["model"]["id"]] = compare(r["normalized"]["phones"], target_text, acoustic=rec["audio"]["quality"])
+    out["recognitionUnchanged"] = out["recognitionDigest"] == rec["recognitionDigest"]
+    out["consensus"] = consensus(out["compare"])
+    out["practiceRecommendations"] = recommend(out["compare"], out["consensus"])
     return out
 
 
@@ -113,6 +172,7 @@ def consensus(compares: dict) -> dict | None:
         slots.append({"target": tgt, "verdict": verdict, "reason": why, "byModel": {m: o["type"] for m, o in ops.items()},
                       "heardAs": next(iter(heard)) if verdict == "different" and len(heard) == 1 else None, "actualByModel": actual})
     return {"models": list(per), "slots": slots,
+            "note": "모델끼리 일치하는지일 뿐 정답 여부가 아님 — 모델들이 같은 오답을 내면 '다름/같음'도 틀린다",
             "summary": {v: sum(1 for x in slots if x["verdict"] == v) for v in ("same", "different", "uncertain")}}
 
 

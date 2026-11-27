@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>말랑말랑 발음 엔진 실험실</title>
+<style>
+/* 단독 실험실: 분석 서버(phonetic_api)가 직접 서비스. 로그인·DB 없음, 녹음은 저장하지 않음 */
+:root{--brand:#5B4BFF;--ink:#1d1b2f;--muted:#5D5B76;--line:#E6E3F2;--bg:#F6F5FD;--pass:#14A06E;--pass-s:#DDF7EC;--coral:#D9481A;--coral-s:#FFF1EA;--amb:#9a6700;--amb-s:#FFF6D6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:24px;margin:8px 0 4px}h2{font-size:17px;margin:0 0 8px}
+.card{background:#fff;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 0 var(--line)}
+.muted{color:var(--muted);font-size:14px}.small{font-size:13px}
+button{font:inherit;border:0;border-radius:14px;padding:12px 16px;min-height:44px;cursor:pointer}
+.primary{background:var(--brand);color:#fff;font-weight:700;width:100%;font-size:18px}
+.primary.rec{background:var(--coral)}
+.ghost{background:#EEEBFF;color:var(--brand);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input[type=text]{font:inherit;width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;border-radius:10px;padding:4px 9px;font-size:14px;background:#F1EFFA}
+.ok{background:var(--pass-s);color:#0B6B44}.bad{background:var(--coral-s);color:var(--coral)}.unc{background:var(--amb-s);color:var(--amb)}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.scroll{overflow-x:auto}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all}
+.meter{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}.meter>i{display:block;height:100%;background:var(--brand);width:0}
+.onset{font-size:28px;font-weight:800}
+details summary{cursor:pointer;color:var(--brand);font-weight:700;margin-top:8px}
+.truth button{padding:8px 12px;min-height:40px;background:#F1EFFA}.truth button.on{background:var(--ink);color:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>발음 엔진 실험실</h1>
+<p class="muted">말하면 모델마다 <b>들린 소리 그대로</b> 보여줘요. 인식에는 목표 단어를 쓰지 않아요. 녹음은 서버에 저장하지 않아요.</p>
+
+<section class="card" id="setup">
+  <h2>모델</h2>
+  <div id="models" class="small muted">불러오는 중…</div>
+</section>
+
+<section class="card">
+  <h2>녹음</h2>
+  <p class="small muted" id="hint">첫 시험: 목표 단어는 비워 두고 <b>가방 · 까방 · 카방</b>을 하나씩 녹음해요. 녹음마다 아래에서 ‘내가 낸 소리’를 눌러 표시해요.</p>
+  <button class="primary" id="recBtn">녹음하기</button>
+  <div class="meter"><i id="lvl"></i></div>
+  <div class="row" style="margin-top:10px">
+    <label class="ghost" style="padding:10px 14px;border-radius:14px;cursor:pointer">녹음 파일 올리기<input id="file" type="file" accept="audio/*,.wav,.m4a,.webm,.mp3,.ogg" hidden></label>
+    <span id="status" class="small muted"></span>
+  </div>
+  <p class="small muted" id="micNote"></p>
+</section>
+
+<section class="card">
+  <h2>목표 단어로 비교 (선택)</h2>
+  <p class="small muted">이미 한 녹음에 목표를 붙여 비교해요. <b>다시 인식하지 않고</b> 처음 결과를 그대로 써요.</p>
+  <input type="text" id="target" value="가방" maxlength="40">
+</section>
+
+<div id="list"></div>
+
+<section class="card" id="summaryCard" hidden>
+  <h2>지금까지 녹음 정리 — 첫소리</h2>
+  <p class="small muted">‘모델 일치’는 모델끼리 같은 답을 냈는지이고, ‘맞음’은 내가 표시한 실제 소리와 같은지예요. 모델들이 같이 틀리면 일치해도 틀린 거예요.</p>
+  <div class="scroll"><table id="sumTable"></table></div>
+  <div id="sumStats" class="small" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:10px"><button class="ghost" id="csvBtn">CSV 내려받기</button><button class="ghost" id="copyBtn">표 복사</button></div>
+</section>
+</main>
+
+<script>
+{
+const API = location.origin;
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ONSETS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const firstOnset = (w) => { const c = (w || '').trim().charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) return null; const o = ONSETS[Math.floor(c / 588)]; return o === 'ㅇ' ? '(없음)' : o; };
+let models = [], chosen = [], recs = [], recording = null;
+
+async function loadModels() {
+  try {
+    const r = await fetch(API + '/api/models'); const d = await r.json();
+    models = d.models; chosen = d.defaults.filter((id) => models.find((m) => m.id === id && m.available));
+    renderModels();
+  } catch (e) { $('models').textContent = '분석 서버에 연결할 수 없어요: ' + e; }
+}
+function renderModels() {
+  $('models').innerHTML = models.map((m) => `<label class="row" style="margin:4px 0;${m.available ? '' : 'opacity:.55'}">
+    <input type="checkbox" data-id="${esc(m.id)}" ${chosen.includes(m.id) ? 'checked' : ''} ${m.available ? '' : 'disabled'}>
+    <span><b>${esc(m.id)}</b> <span class="muted">· ${esc(m.outputUnit)} · ${esc(m.license ?? '라이선스 미표기')}</span>
+    ${m.available ? '' : `<br><span class="small" style="color:var(--coral)">쓸 수 없음: ${esc(String(m.reason || '').slice(0, 120))}</span>`}</span></label>`).join('');
+  $('models').querySelectorAll('input').forEach((el) => el.onchange = () => {
+    chosen = el.checked ? [...chosen, el.dataset.id] : chosen.filter((x) => x !== el.dataset.id);
+  });
+}
+
+// ---------- 녹음: 기기 표본율 그대로 WAV 로 보내고, 서버가 고품질로 16kHz 변환 ----------
+function wav(chunks, rate) {
+  const n = chunks.reduce((a, c) => a + c.length, 0), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44; for (const c of chunks) for (let i = 0; i < c.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, c[i])) * 32767, true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+async function startRec() {
+  if (!navigator.mediaDevices?.getUserMedia) { $('micNote').textContent = '이 주소에서는 브라우저가 마이크를 막아요. PC는 http://localhost, 휴대폰은 https 주소로 열거나 녹음 파일 올리기를 써요.'; return; }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); const src = ctx.createMediaStreamSource(stream);
+  const chunks = []; const node = ctx.createScriptProcessor(4096, 1, 1);
+  node.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); let p = 0; for (const x of d) p = Math.max(p, Math.abs(x)); $('lvl').style.width = Math.min(100, p * 140) + '%'; };
+  src.connect(node); node.connect(ctx.destination);
+  const t0 = Date.now(); const tick = setInterval(() => { $('recBtn').textContent = `멈추고 보내기 (${((Date.now() - t0) / 1000).toFixed(1)}초)`; if (Date.now() - t0 > 8000) stopRec(); }, 100);
+  recording = { stream, ctx, node, chunks, tick };
+  $('recBtn').classList.add('rec');
+}
+async function stopRec() {
+  const r = recording; if (!r) return; recording = null;
+  clearInterval(r.tick); r.node.disconnect(); r.stream.getTracks().forEach((t) => t.stop());
+  const rate = r.ctx.sampleRate; await r.ctx.close(); $('lvl').style.width = '0';
+  $('recBtn').classList.remove('rec'); $('recBtn').textContent = '녹음하기';
+  await send(wav(r.chunks, rate), 'mic.wav');
+}
+$('recBtn').onclick = async () => { try { recording ? await stopRec() : await startRec(); } catch (e) { $('micNote').textContent = '마이크를 쓸 수 없어요: ' + e.message; } };
+$('file').onchange = (e) => { const f = e.target.files[0]; if (f) send(f, f.name); e.target.value = ''; };
+
+async function send(blob, name) {
+  if (!chosen.length) { $('status').textContent = '모델을 하나 이상 고르세요'; return; }
+  $('status').textContent = '분석 중…'; $('recBtn').disabled = true;
+  const fd = new FormData(); fd.append('audio', blob, name); fd.append('models', chosen.join(','));
+  try {
+    const r = await fetch(API + '/api/phoneme/recognize', { method: 'POST', body: fd }); const d = await r.json();
+    if (!r.ok) throw new Error(JSON.stringify(d.detail ?? d));
+    recs.unshift({ n: recs.length + 1, url: URL.createObjectURL(blob), rec: d, truth: null, cmp: null });
+    $('status').textContent = ''; render();
+  } catch (e) { $('status').textContent = '실패: ' + e.message; }
+  finally { $('recBtn').disabled = false; }
+}
+
+// ---------- 표시 ----------
+const respondedResults = (x) => x.rec.results.filter((r) => r.normalized);
+function onsetCell(r, truthOnset) {
+  const f = r.firstConsonant; if (!f) return '<span class="muted">(소리 없음)</span>';
+  const j = f.jamo ?? (f.raw ? '·' : '(없음)');
+  const cls = truthOnset == null ? '' : (j === truthOnset ? 'ok' : 'bad');
+  const unc = f.status === 'uncertain' ? ' <span class="chip unc">확실하지 않음</span>' : f.status === 'unmappable' ? ' <span class="chip unc">한글로 못 옮김</span>' : '';
+  return `<span class="chip ${cls}" style="font-size:22px;font-weight:800">${esc(j)}</span>${unc}
+    <div class="mono">원본 ${esc(f.raw ?? '—')}${f.score != null ? ' · p=' + esc(f.score) : ''}</div>
+    ${f.candidates?.length ? `<div class="small muted">후보 ${f.candidates.map((c) => esc(c.symbol) + ' ' + esc(c.p)).join(' · ')}</div>` : ''}`;
+}
+function agreeOf(x) {
+  const js = respondedResults(x).filter((r) => !r.normalized.derivedFromSpelling || true).map((r) => r.firstConsonant?.jamo ?? null);
+  if (js.length < 2) return null; return js.every((j) => j === js[0]);
+}
+function card(x, i) {
+  const res = x.rec; const tOn = x.truth ? firstOnset(x.truth) : null;
+  if (res.status !== 'ok') return `<section class="card"><h2>녹음 ${x.n}</h2><audio controls src="${x.url}" style="width:100%"></audio>
+    <p class="bad chip">녹음 상태 때문에 분석하지 않았어요: ${esc(res.audio.quality.issue)}</p></section>`;
+  const rs = respondedResults(x), agree = agreeOf(x);
+  const cmp = x.cmp ? cmpBlock(x) : '';
+  return `<section class="card">
+  <div class="row" style="justify-content:space-between"><h2>녹음 ${x.n}</h2><span class="small muted">${esc(res.audio.durationSec)}초 · 원본 ${esc(res.audio.originalSampleRate)}Hz · SNR ${esc(res.audio.quality.snrDb ?? '—')}dB</span></div>
+  <audio controls src="${x.url}" style="width:100%"></audio>
+  <div class="small" style="margin:6px 0">이번 녹음에 응답한 모델: <b>${rs.map((r) => esc(r.model.id)).join(' · ') || '없음'}</b>
+  ${res.failedModels?.length ? `<br><span style="color:var(--coral)">실패해서 뺀 모델: ${res.failedModels.map((f) => esc(f.id)).join(', ')}</span>` : ''}</div>
+  <div class="truth row small" data-i="${i}">내가 낸 소리:
+    ${['가방', '까방', '카방'].map((w) => `<button data-w="${w}" class="${x.truth === w ? 'on' : ''}">${w}</button>`).join('')}
+    <button data-w="?">직접 입력</button>${x.truth && !['가방', '까방', '카방'].includes(x.truth) ? `<span class="chip">${esc(x.truth)}</span>` : ''}</div>
+  <div class="scroll" style="margin-top:8px"><table><tr><th>모델</th><th>첫소리</th><th>들린 소리 (한글 추정)</th></tr>
+  ${rs.map((r) => `<tr><td><b>${esc(r.model.id)}</b><div class="small muted">${esc(r.model.output_unit)}${r.normalized.derivedFromSpelling ? ' · 받아쓰기(기준선)' : ''}</div></td>
+    <td>${onsetCell(r, tOn)}</td><td><div class="big">${esc(r.normalized.hangulEstimate.text || '—')}</div><div class="mono">원본: ${esc(r.raw.text || '(없음)')}</div></td></tr>`).join('')}
+  </table></div>
+  <div class="small" style="margin-top:6px">모델 일치(첫소리): ${agree == null ? '—' : agree ? '<span class="chip ok">일치</span>' : '<span class="chip unc">갈림</span>'}
+   ${tOn ? ` · 실제 첫소리 <b>${esc(tOn)}</b> → 맞은 모델 ${rs.filter((r) => (r.firstConsonant?.jamo ?? null) === tOn).length}/${rs.length}` : ''}</div>
+  <div class="row" style="margin-top:10px"><button class="ghost" data-cmp="${i}">목표 단어 붙여 비교</button></div>
+  ${cmp}
+  <details><summary>음소 전체 · 후보 (모델별)</summary>${rs.map((r) => `<div style="margin-top:8px"><b>${esc(r.model.id)}</b> <span class="small muted">${esc(r.raw.elapsed_sec)}s</span><div class="row" style="margin-top:4px">${r.normalized.phones.map((p) => `<span class="chip ${p.status === 'confident' ? '' : 'unc'}" title="${esc((p.candidates || []).map((c) => c.symbol + ' ' + c.p).join(', '))}">${esc(p.jamo ?? p.ipa)} <span class="mono">${esc(p.raw)}</span></span>`).join('')}</div></div>`).join('')}</details>
+  </section>`;
+}
+function cmpBlock(x) {
+  const c = x.cmp; if (c.error) return `<p class="chip bad">${esc(c.error)}</p>`;
+  const lab = { match: '같음', allowed: '괜찮음', sub: '바뀜', del: '빠짐', ins: '더해짐' };
+  return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+   <div class="small">목표 <b>${esc(c.targetText)}</b> · 처음 인식 결과 그대로: ${c.recognitionUnchanged ? '<span class="chip ok">예 (같은 결과로 비교)</span>' : '<span class="chip bad">아니오</span>'}</div>
+   ${Object.entries(c.compare).map(([m, v]) => `<div style="margin-top:6px"><b class="small">${esc(m)}</b> <span class="small muted">[${esc(v.target.pronunciation)}]</span><div class="row">${v.ops.map((o) => `<span class="chip ${o.uncertain ? 'unc' : o.type === 'match' || o.type === 'allowed' ? 'ok' : 'bad'}">${esc(o.target?.jamo ?? '∅')}→${esc(o.actual ? (o.actual.jamo ?? o.actual.raw) : '∅')} ${o.uncertain ? '확실하지 않음' : lab[o.type]}</span>`).join('')}</div></div>`).join('')}
+   ${c.consensus ? `<div style="margin-top:8px"><b class="small">모델 일치 (${esc(c.consensus.models.join(' · '))})</b> <span class="small muted">— 정답 여부가 아니라 모델끼리 같은지</span><div class="row">${c.consensus.slots.map((s) => `<span class="chip ${s.verdict === 'same' ? 'ok' : s.verdict === 'different' ? 'bad' : 'unc'}">${esc(s.target.jamo)}${s.verdict === 'different' ? '→' + esc(s.heardAs ?? '?') : s.verdict === 'uncertain' ? ' ?' : ''}</span>`).join('')}</div></div>` : '<div class="small muted">응답한 모델이 하나라 모델 일치는 계산하지 않아요.</div>'}
+  </div>`;
+}
+function render() {
+  $('list').innerHTML = recs.map(card).join('');
+  $('list').querySelectorAll('.truth button').forEach((b) => b.onclick = () => {
+    const i = +b.parentElement.dataset.i; let w = b.dataset.w;
+    if (w === '?') { const box = document.createElement('input'); box.type = 'text'; box.placeholder = '실제로 낸 소리 (예: 따방)'; box.onchange = () => { recs[i].truth = box.value.trim() || null; render(); }; b.replaceWith(box); box.focus(); return; }
+    recs[i].truth = recs[i].truth === w ? null : w; render();
+  });
+  $('list').querySelectorAll('[data-cmp]').forEach((b) => b.onclick = async () => {
+    const x = recs[+b.dataset.cmp]; const t = $('target').value.trim(); if (!t) { $('target').focus(); return; }
+    b.disabled = true; b.textContent = '비교 중…';
+    try {
+      const r = await fetch(API + '/api/phoneme/compare-recognition', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recognitionId: x.rec.recognitionId, targetText: t }) });
+      const d = await r.json(); x.cmp = r.ok ? { ...d, targetText: t } : { error: d.detail?.message ?? JSON.stringify(d.detail) };
+    } catch (e) { x.cmp = { error: String(e) }; }
+    render();
+  });
+  summary();
+}
+function summary() {
+  const ok = recs.filter((x) => x.rec.status === 'ok'); $('summaryCard').hidden = !ok.length; if (!ok.length) return;
+  const ids = [...new Set(ok.flatMap((x) => respondedResults(x).map((r) => r.model.id)))];
+  const rows = ok.slice().reverse().map((x) => {
+    const tOn = x.truth ? firstOnset(x.truth) : null; const by = Object.fromEntries(respondedResults(x).map((r) => [r.model.id, r]));
+    return { n: x.n, truth: x.truth ?? '', tOn, cells: ids.map((id) => by[id] ? (by[id].firstConsonant?.jamo ?? '(없음)') : '응답 없음'), raws: ids.map((id) => by[id]?.firstConsonant?.raw ?? ''), agree: agreeOf(x) };
+  });
+  $('sumTable').innerHTML = `<tr><th>#</th><th>내가 낸 소리</th>${ids.map((id) => `<th>${esc(id)}</th>`).join('')}<th>모델 일치</th></tr>` +
+    rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.truth || '—')}${r.tOn ? ` (${esc(r.tOn)})` : ''}</td>${r.cells.map((c, k) => `<td><span class="chip ${r.tOn == null || c === '응답 없음' ? '' : c === r.tOn ? 'ok' : 'bad'}">${esc(c)}</span> <span class="mono">${esc(r.raws[k])}</span></td>`).join('')}<td>${r.agree == null ? '—' : r.agree ? '일치' : '갈림'}</td></tr>`).join('');
+  const lab = rows.filter((r) => r.tOn);
+  const per = ids.map((id, k) => { const xs = lab.filter((r) => r.cells[k] !== '응답 없음'); return `${esc(id)} ${xs.filter((r) => r.cells[k] === r.tOn).length}/${xs.length}`; });
+  const agreeWrong = lab.filter((r) => r.agree && r.cells.every((c) => c !== r.tOn)).length;
+  $('sumStats').innerHTML = lab.length ? `실제 소리를 표시한 녹음 ${lab.length}개 · 첫소리 맞음: ${per.join(' · ')}<br>모델이 <b>모두 일치했는데 모두 틀린</b> 녹음: ${agreeWrong}개` : '녹음마다 ‘내가 낸 소리’를 누르면 정답 대비 결과가 나와요.';
+  window.__csv = [['n', 'truth', 'truthOnset', ...ids.flatMap((id) => [id + '_onset', id + '_raw']), 'modelsAgree'], ...rows.map((r) => [r.n, r.truth, r.tOn ?? '', ...r.cells.flatMap((c, k) => [c, r.raws[k]]), r.agree == null ? '' : r.agree])].map((a) => a.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+}
+$('csvBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + (window.__csv || '')], { type: 'text/csv' })); a.download = 'malang-lab.csv'; a.click(); };
+$('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(window.__csv || ''); $('copyBtn').textContent = '복사됨'; } catch { $('copyBtn').textContent = '복사 안 됨'; } };
+if (!window.isSecureContext) $('micNote').textContent = '지금 주소는 보안 연결(https)이 아니라 휴대폰 브라우저는 마이크를 막아요. PC는 http://localhost 로, 휴대폰은 `python -m phonetic.lab --https` 주소로 열어요. 녹음 파일 올리기는 어디서나 돼요.';
+loadModels();
+}
+</script>
+</body>
+</html>

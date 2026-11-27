@@ -39,6 +39,11 @@ class CompareDto {
   @IsOptional() @IsString() @MaxLength(80) targetPronunciation?: string;
 }
 
+class CompareRecognitionDto {
+  @IsString() @MinLength(1) @MaxLength(40) recognitionId!: string;
+  @IsString() @MinLength(1) @MaxLength(40) targetText!: string;
+}
+
 @Injectable()
 export class PhonemeService {
   private base = (process.env.PHONETIC_URL ?? 'http://localhost:8001').replace(/\/$/, '');
@@ -86,6 +91,12 @@ export class PhonemeController {
   @Post('phoneme/compare')
   compare(@Body() dto: CompareDto) {
     return this.s.call('/api/phoneme/compare', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dto) });
+  }
+
+  /** 같은 녹음을 다시 인식하지 않고 목표만 붙여 비교 (엔진이 최근 인식 결과만 기억) */
+  @Post('phoneme/compare-recognition')
+  compareRecognition(@Body() dto: CompareRecognitionDto) {
+    return this.s.call('/api/phoneme/compare-recognition', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dto) });
   }
 
   /** 인식(목표 없음) → 비교 → 분석을 한 번에. 응답에 단계별 결과가 따로 들어 있다 */

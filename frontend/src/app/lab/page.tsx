@@ -13,17 +13,19 @@ import { api, errorText } from '@/services/api';
 
 type ModelDesc = { id: string; available: boolean; reason?: string; license?: string | null; status?: string; outputUnit?: string; notes?: string[]; fullIpa?: boolean };
 type Phone = { i: number; raw: string; ipa: string | null; jamo: string | null; kind: string; pos: string | null; start: number | null; model_score: number | null; status: string; reasons: string[]; candidates: { symbol: string; p: number }[] };
+type FirstConsonant = { jamo: string | null; raw: string | null; status: string; score: number | null; candidates: { symbol: string; p: number }[] } | null;
 type ModelResult = {
   model: { id: string; version?: string; license?: string | null; notes?: string[] };
+  firstConsonant?: FirstConsonant;
   error?: string;
   raw?: { text: string; elapsed_sec: number; inventory_mode: string };
   normalized?: { phones: Phone[]; hangulEstimate: { text: string; approximate: boolean }; derivedFromSpelling: boolean };
 };
 type Op = { type: string; target: { jamo: string; pos: string } | null; actual: { jamo: string | null; raw: string } | null; category: string | null; uncertain: boolean; uncertainReasons: string[] };
 type Compare = { target: { text: string; pronunciation: string }; ops: Op[]; summary: Record<string, number | string> };
-type Recognize = { status: string; audio: { durationSec: number; originalSampleRate: number; quality: { issue: string | null; snrDb: number | null; highBandEnergyRatio: number | null } }; results: ModelResult[]; modelAgreement: { comparedModels: string[]; disagreementRate: number } | null };
+type Recognize = { recognitionId?: string; respondedModels?: string[]; failedModels?: { id: string; error: string }[]; status: string; audio: { durationSec: number; originalSampleRate: number; quality: { issue: string | null; snrDb: number | null; highBandEnergyRatio: number | null } }; results: ModelResult[]; modelAgreement: { comparedModels: string[]; disagreementRate: number } | null };
 type Consensus = { models: string[]; slots: { target: { jamo: string }; verdict: 'same' | 'different' | 'uncertain'; reason: string | null; heardAs: string | null; actualByModel: Record<string, string | null> }[]; summary: Record<string, number> };
-type Analyze = { recognize: Recognize; compare: Record<string, Compare>; consensus?: Consensus | null; practiceRecommendations: { symbol: string; agreeingModels: string[]; categories: string[] }[] | null };
+type Analyze = { recognize: Recognize; compare: Record<string, Compare>; recognitionUnchanged?: boolean; consensus?: Consensus | null; practiceRecommendations: { symbol: string; agreeingModels: string[]; categories: string[] }[] | null };
 
 const OP_LABEL: Record<string, string> = { match: '같음', allowed: '괜찮음', sub: '바뀜', del: '빠짐', ins: '더해짐' };
 const ISSUE: Record<string, string> = { clipped: '소리가 너무 커서 깨졌어요', too_quiet: '소리가 너무 작아요', noisy: '주변 소리가 커요', too_short: '말소리가 너무 짧아요' };
@@ -54,18 +56,27 @@ export default function LabPage() {
     fd.append('audio', blob, name);
     if (chosen.length) fd.append('models', chosen.join(','));
     try {
-      if (target.trim()) {
-        fd.append('targetText', target.trim());
-        setOut(await api<Analyze>('/pronunciation/analyze', { method: 'POST', body: fd }));
-      } else {
-        if (fullIpa) fd.append('inventoryMode', 'full_ipa');
-        const r = await api<Recognize>('/phoneme/recognize', { method: 'POST', body: fd });
-        setOut({ recognize: r, compare: {}, practiceRecommendations: null });
-      }
+      // 인식은 언제나 목표 없이 먼저 한다. 목표가 적혀 있으면 그 인식 결과에 비교만 덧붙인다.
+      if (fullIpa && !target.trim()) fd.append('inventoryMode', 'full_ipa');
+      const r = await api<Recognize>('/phoneme/recognize', { method: 'POST', body: fd });
+      const base: Analyze = { recognize: r, compare: {}, practiceRecommendations: null };
+      setOut(base);
+      if (target.trim() && r.status === 'ok') await attach(base, target.trim());
     } catch (e) {
       setErr(errorText(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** 같은 녹음을 다시 인식하지 않고 목표만 붙여 비교 */
+  const attach = async (base: Analyze, t: string) => {
+    if (!base.recognize.recognitionId) return;
+    try {
+      const c = await api<Omit<Analyze, 'recognize'>>('/phoneme/compare-recognition', { method: 'POST', json: { recognitionId: base.recognize.recognitionId, targetText: t } });
+      setOut({ ...c, recognize: base.recognize });
+    } catch (e) {
+      setErr(errorText(e));
     }
   };
 
@@ -153,10 +164,34 @@ export default function LabPage() {
               {r.audio.durationSec}초 · 원본 {r.audio.originalSampleRate}Hz · SNR {r.audio.quality.snrDb ?? '—'}dB · 4–8kHz 비율 {r.audio.quality.highBandEnergyRatio ?? '—'}
               {r.modelAgreement && <> · 모델 간 불일치 {Math.round(r.modelAgreement.disagreementRate * 100)}%</>}
             </div>
+            <Card className="flex flex-col gap-2 text-sm">
+              <div>
+                이번 녹음에 응답한 모델: <b>{(r.respondedModels ?? []).join(' · ') || '없음'}</b>
+                {!!r.failedModels?.length && <span className="block text-xs text-coral">실패해서 뺀 모델: {r.failedModels.map((f) => f.id).join(', ')}</span>}
+              </div>
+              <table className="w-full text-left">
+                <thead><tr className="text-xs text-muted"><th>모델</th><th>첫소리</th><th>원본 기호 · 후보</th></tr></thead>
+                <tbody>
+                  {r.results.filter((m) => m.normalized).map((m) => (
+                    <tr key={m.model.id} className="border-t border-line align-top">
+                      <td className="py-1 font-bold">{m.model.id}</td>
+                      <td className="py-1 font-jua text-2xl">{m.firstConsonant?.jamo ?? (m.firstConsonant?.raw ? '·' : '(없음)')}</td>
+                      <td className="py-1 font-mono text-xs">{m.firstConsonant?.raw ?? '—'}{m.firstConsonant?.score != null && ` p=${m.firstConsonant.score}`}<br />{(m.firstConsonant?.candidates ?? []).map((c) => `${c.symbol} ${c.p}`).join(' · ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="flex gap-2">
+                <Button variant="ghost" className="w-full whitespace-nowrap" disabled={busy || !target.trim()} onClick={() => out && void attach(out, target.trim())}>
+                  이 녹음에 목표 “{target.trim() || '…'}” 붙여 비교 (다시 인식 안 함)
+                </Button>
+              </div>
+              {out?.recognitionUnchanged != null && <span className="text-xs text-muted">처음 인식 결과 그대로 비교함: {out.recognitionUnchanged ? '예' : '아니오'}</span>}
+            </Card>
             {out?.consensus && (
               <Card className="flex flex-col gap-2">
-                <b className="text-sm">모델 합의 ({out.consensus.models.join(' · ')})</b>
-                <p className="text-xs text-muted">모든 모델이 같다고 하면 초록, 모두 다르다고 하면 빨강, 갈리면 ‘확실하지 않음’. 시험에서 모델 하나만 볼 때보다 잘못 걸림이 줄었어요.</p>
+                <b className="text-sm">모델 일치 ({out.consensus.models.join(' · ')})</b>
+                <p className="text-xs text-muted">정답 여부가 아니라 <b>모델끼리 같은 답을 냈는지</b>예요. 모두 같다고 하면 초록, 모두 다르다고 하면 빨강, 갈리면 ‘확실하지 않음’. 모델들이 같이 틀리면 이것도 틀려요.</p>
                 <div className="flex flex-wrap gap-1">
                   {out.consensus.slots.map((c, i) => (
                     <span

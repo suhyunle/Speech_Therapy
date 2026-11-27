@@ -64,3 +64,54 @@ docker compose exec phonetic python -m bench.run_bench /path/to/set --models zip
 - **ZIPA·slplab 을 같은 세트로** (위 명령 한 줄). PLAN 상 1순위.
 - **사람이 녹음하고 사람이 전사한 세트**(PLAN §8.1 S1) — 합성음 결과를 대체해야 함.
 - 된소리 대비가 가장 약하므로, 이 부분은 음향 측정(VOT·성대 긴장) 보조 신호를 붙이는 것을 검토.
+
+---
+
+## 내 목소리로 직접 시험하기 (2026-11-27 추가)
+
+### 가장 짧은 방법 — Docker·DB·로그인 없이 PC 에서
+```bash
+git clone https://github.com/suhyunle/Speech_Therapy && cd Speech_Therapy && git checkout feat/phonetic-engine
+cd analyzer && python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-lab.txt
+python -m phonetic.lab            # 모델 받기(처음 한 번, 약 500MB) → http://localhost:8001 을 PC 브라우저로
+```
+- 휴대폰으로: `python -m phonetic.lab --https` → 출력되는 `https://<PC IP>:8443` 을 같은 와이파이에서 열고, 인증서 경고에서 ‘고급 → 계속’. 로그인 없음. 마이크 권한을 물으면 허용. 마이크가 안 켜지면 휴대폰 녹음 앱으로 녹음한 파일을 ‘녹음 파일 올리기’로.
+- slplab 까지: `pip install torch transformers && python -m phonetic.lab --slplab`
+- 모델이 **실제 가중치로 추론되는지** 확인: `python -m phonetic.lab --check` (모델별 가중치 파일·크기·추론 시간·원본 출력)
+
+### 첫 시험 순서: 가방 · 까방 · 카방
+1. 목표 단어 칸은 건드리지 않고, **가방**을 녹음 → 녹음 카드에서 ‘내가 낸 소리: 가방’ 누르기
+2. **까방**, **카방**도 똑같이
+3. 카드마다 모델별 **첫소리**(ㄱ·ㄲ·ㅋ)와 원본 기호·후보가 나온다. 맨 아래 표에 세 녹음이 나란히 정리된다
+4. 아무 카드에서 **목표 단어 붙여 비교**(기본 ‘가방’) → “처음 인식 결과 그대로: 예” 와 비교 결과만 추가되는지 확인
+5. 표 아래 **‘모두 일치했는데 모두 틀린 녹음’** 숫자가 모델 일치와 실제 정답을 구분해 준다. CSV 로 내려받을 수 있다
+
+### 확인한 것 / 못 한 것
+| 단계 | 상태 |
+|---|---|
+| 빈 폴더에서 `pip install -r requirements-lab.txt` → `python -m phonetic.lab` → 모델 받기 → 서버 시작 | ✅ 새 가상환경으로 직접 실행 (Linux) |
+| `--https` 자체 서명 인증서로 페이지 열기 → **마이크 녹음 → 분석** | ✅ Chrome + 가짜 마이크(합성음 파일)로 확인 |
+| 파일 올리기 · 내가 낸 소리 표시 · 정리 표 · 목표 붙여 비교(재인식 없음, 결과 동일) | ✅ 브라우저로 확인 + 테스트 |
+| 실패한 모델을 응답 목록·합의에서 제외 | ✅ 테스트 (`tests/engine/test_session_flow.py`) |
+| NestJS 프록시 → 분석 서버 | ⚠️ 타입 검사만. 개발 환경에서 Prisma 엔진을 받을 수 없어 NestJS 를 띄우지 못함 (앱 화면은 같은 경로를 흉내 낸 중계로 확인) |
+| **ZIPA · slplab 실제 가중치 추론** | ❌ 개발 환경 프록시가 huggingface.co 를 막음 (`403 no rule allows this host`). PC 에서 `--check` 로 확인 필요 |
+| 실제 휴대폰에서 자체 서명 https 로 마이크 | ❌ 미확인 (기기·브라우저에 따라 막을 수 있음 → 파일 올리기로 대체) |
+| Windows·macOS 에서 실행 | ❌ 미확인 |
+| **사람 목소리** | ❌ 아직 없음 — 아래 표는 전부 합성음 |
+
+### 결과는 따로 본다
+**① 합성음 (TTS, 사람 아님)** — 가방·까방·카방, 문장 틀 안, 속도 2가지, 모델이 들은 첫소리
+
+| 낸 소리 | allosaurus | allosaurus-np | zipformer-ko(기준선) |
+|---|---|---|---|
+| 가방 (ㄱ) | ㄱ · ㄱ | ㄱ · ㄱ | ㄱ · ㄱ |
+| 까방 (ㄲ) | ㄱ · 놓침 | ㄱ · 놓침 | 놓침 · 놓침 |
+| 카방 (ㅋ) | ㅋ · ㅍ | ㅋ · ㅋ | **ㄱ · ㄱ** (‘가방’으로 적음) |
+
+- 된소리(까)는 어느 모델도 ㄲ 으로 내지 못했다. Zipformer 는 카방을 두 번 다 ‘가방’으로 고쳐 적었다.
+- 단어만 따로 합성한 음성(품질 낮음)으로는 allosaurus-np 0/3, zipformer 0/3 이었고, ‘가방’을 둘 다 ㅋ 으로 들어 **“일치했지만 틀림” 1건**이 나왔다.
+
+**② 사람 녹음** — 아직 없음. 실험실 표의 CSV 가 이 칸을 채운다.
+
+**③ 모델 간 일치 ≠ 실제 구분 성능.** 화면과 API 는 둘을 따로 낸다: `consensus`(모델끼리 같은지) / ‘내가 낸 소리’ 대비 맞음(실제 성능).

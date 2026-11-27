@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import time
 
+from pathlib import Path
+
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from phonetic import SCHEMA_VERSION, engine, recognizers
@@ -57,6 +60,22 @@ async def recognize(request: Request, audio: UploadFile = File(...), models: str
     return out
 
 
+class CompareRecognitionBody(BaseModel):
+    recognitionId: str
+    targetText: str
+
+
+@app.post("/api/phoneme/compare-recognition")
+def compare_recognition(body: CompareRecognitionBody):
+    """같은 녹음을 다시 인식하지 않고 목표 단어만 붙여 비교 (최근 64개 인식 결과만 기억)"""
+    if not body.targetText.strip():
+        raise HTTPException(400, {"code": "EMPTY_TARGET"})
+    out = engine.compare_recognition(body.recognitionId, body.targetText.strip())
+    if out is None:
+        raise HTTPException(404, {"code": "RECOGNITION_EXPIRED", "message": "다시 녹음해 주세요 (서버가 최근 인식 결과만 기억함)"})
+    return out
+
+
 class CompareBody(BaseModel):
     phones: list[dict]
     targetText: str
@@ -79,6 +98,16 @@ async def analyze(audio: UploadFile = File(...), targetText: str = Form(...), mo
     out = engine.analyze(clip, targetText.strip(), _models(models), max(1, min(10, topK)))
     _last["analyze"] = time.perf_counter() - t
     return out
+
+
+LAB_HTML = Path(__file__).parent / "static" / "lab.html"
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/lab", response_class=HTMLResponse)
+def lab_page():
+    """단독 실험실 (python -m phonetic.lab). 로그인 없음 — 내 PC·내부망에서만 쓴다."""
+    return HTMLResponse(LAB_HTML.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/models")

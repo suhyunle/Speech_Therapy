@@ -78,6 +78,8 @@ def normalize(raw: RawRecognition) -> dict:
     for p, q in zip(phones, pos):
         p.pos = q
     hangul = render(units)
+    if unit == "spelling":  # 받아쓰기 모델은 모델이 쓴 글자를 그대로 보여 준다 (자모를 다시 합치지 않음)
+        hangul = {"text": raw.text.replace(" ", ""), "approximate": False, "unrenderable": []}
     return {
         "phones": [p.as_dict() for p in phones],
         "hangulEstimate": hangul,
