@@ -28,6 +28,9 @@ Speech_Therapy/
 ├── frontend/        Next.js 14 · React · TypeScript · Tailwind · React Query · Zustand
 ├── backend/         NestJS 10 · Prisma 7 · PostgreSQL · JWT · Swagger
 ├── analyzer/        Python 분석 워커 · 한국어 음성 인식(sherpa-onnx) · Praat 측정 · 표준발음법 엔진
+│   ├── phonetic/      새 음소 인식 엔진 (모델 Adapter · 정규화 · 정렬 · 합의)
+│   ├── phonetic_api/  엔진 내부 API (FastAPI)
+│   └── bench/         모델 비교 시험 도구
 ├── database/        마이그레이션 SQL 생성기
 ├── docs/            requirements · architecture · database-erd · api-specification · frontend/backend-structure · deployment
 ├── infrastructure/  dev-up.sh (Docker 없이 실행)
@@ -35,8 +38,105 @@ Speech_Therapy/
 └── docker-compose.yml
 ```
 
-## 새 음소 인식 엔진 (브랜치 feat/phonetic-engine)
-설정 → **발음 엔진 실험실** 에서 녹음하면 모델별로 들린 소리 그대로(한글 추정·IPA·후보)와 목표 대비 비교, 모델 합의를 보여준다. 설계는 `PLAN.md`, 사용법·시험 결과는 `docs/phonetic-engine.md`.
+## 🔬 발음 엔진 실험실 — 새 음소 인식 엔진 (브랜치 `feat/phonetic-engine`)
+
+> 사용자가 **어떤 단어를 말하려 했는지가 아니라, 실제로 어떤 소리를 냈는지** 그대로 꺼내는 엔진.
+> 설계: [`PLAN.md`](PLAN.md) · 사용법·시험 결과 자세히: [`docs/phonetic-engine.md`](docs/phonetic-engine.md)
+
+| 시작 | 결과 (목표 단어 있음) | 인식만 (목표 없음) |
+|:---:|:---:|:---:|
+| <img src="docs/images/lab-start.jpg" width="220"> | <img src="docs/images/lab-result.jpg" width="220"> | <img src="docs/images/lab-recognize.jpg" width="220"> |
+
+<img src="docs/images/lab-desktop.jpg" width="720">
+
+### 직접 써 보기
+```bash
+git clone https://github.com/suhyunle/Speech_Therapy && cd Speech_Therapy
+git checkout feat/phonetic-engine
+cp .env.example .env                       # POSTGRES_PASSWORD · JWT_SECRET · RECORDING_KEY 채우기 (docs/deployment.md)
+docker compose --env-file .env up --build  # 처음엔 이미지 빌드 + ZIPA 모델 내려받기로 시간이 걸림
+```
+1. 브라우저에서 **http://localhost:3000** → 로그인 (또는 *로그인 없이 진단만 먼저 해보기*)
+2. **설정 → 발음 엔진 실험실** (`/lab`)
+3. 목표 단어는 비워 두거나(인식만) 적고(비교까지), **녹음하기** 또는 **녹음 파일 올리기**(wav·m4a·webm)
+
+> 휴대폰으로 쓰려면 PC와 같은 와이파이에서 `http://<PC의 IP>:3000`. 많은 브라우저가 마이크를 **https 또는 localhost** 에서만 켜 주므로, 휴대폰에서는 파일 올리기가 더 쉽다.
+
+### 화면에서 보이는 것
+| 부분 | 뜻 |
+|---|---|
+| **모델 합의** | 목표 소리마다 모든 모델이 같다(초록) / 모두 다르다(빨강, `→ 들린 소리`) / 갈림(노랑 `?` = 확실하지 않음) |
+| **큰 글자** | 모델이 들은 소리를 한글로 옮긴 추정값. 한글로 못 옮기는 소리는 `·` 나 자모로 남김(억지로 바꾸지 않음) |
+| **원본** | 모델이 낸 기호 그대로 (IPA·자모·철자) — 후처리 전 |
+| **음소 칩** | 노랑 = 모델 확률이 낮거나 후보끼리 비슷함, 점선 = 한국어 음소로 옮길 수 없음. 누르면 후보·시작 시간·확률 |
+| **목표 비교** | 같음 · 괜찮음(표준 발음에서 허용되는 변이) · 바뀜 · 빠짐 · 더해짐 · 확실하지 않음 |
+
+### 모델
+| id | 출력 | 라이선스 | 기본 | 비고 |
+|---|---|---|---|---|
+| `zipa-cr-small` | IPA | CC BY 4.0 | ✅ (처음 시작할 때 받음) | PLAN 1순위 후보. **이 저장소에서는 아직 실측 전** |
+| `slplab-ko` | 한글 자모 | **미표기** (실험 전용) | `WITH_HF_MODELS=1` | 한국어 음소 Wav2Vec2 |
+| `w2v2-espeak` | IPA | Apache-2.0 | `WITH_HF_MODELS=1` | eSpeak 라벨 |
+| `allosaurus-np` | IPA | GPL-3.0 | ✅ | 기존 numpy 포팅. 8kHz라 ㅅ 바람 소리를 못 봄 |
+| `allosaurus` | IPA | GPL-3.0 | 설치 시 | 원본 패키지(torch) |
+| `zipformer-ko` | 철자 | — | ✅ (기준선) | 받아쓰기 모델. 실제 단어 쪽으로 기움 → 비교용 |
+
+```bash
+WITH_HF_MODELS=1 docker compose --env-file .env up --build   # slplab·espeak 까지 (torch 포함, 이미지 큼)
+PHONETIC_DEFAULT_MODELS=zipa-cr-small,zipformer-ko docker compose up   # 기본 모델 바꾸기
+docker compose exec phonetic curl -s localhost:8001/api/models        # 모델 상태·쓸 수 없는 이유
+```
+
+### 엔진이 지키는 원칙 (테스트로 강제)
+- 인식에 **목표 단어를 넣지 않는다** — `recognize` 에 목표를 보내면 400, 인식 층은 목표·표준발음 코드를 import 하지 않음 (`analyzer/tests/engine/test_principles.py`)
+- 맞춤법·사전·문맥·LLM 보정 없음. 모델 **원본 출력은 그대로** 따로 돌려줌
+- 애매한 소리를 정상/오류로 **강제 분류하지 않음** → `확실하지 않음` + 이유
+- 녹음 상태가 나쁘거나 무음이면 **결과를 만들지 않음**
+- 모델이 주지 않는 값(보정된 신뢰도 등)은 `null` + 이유
+
+### 구조
+```
+녹음 ─▶ 전처리(16kHz, soxr, 음질 검사) ─▶ 모델 Adapter들(목표 없음) ─▶ 정규화(IPA/자모→한국어 음소, 한글 추정)
+                                                                          │
+                       목표 단어 ─▶ 표준 발음 + 허용 변이 ─▶ 정렬(조음 자질 비용) ─▶ 모델 합의 ─▶ 화면
+```
+| 위치 | 내용 |
+|---|---|
+| `analyzer/phonetic/` | 엔진 (`engine.py` 진입점, `recognizers/` 모델, `normalize/` 기호 체계, `target.py`, `align.py`) |
+| `analyzer/phonetic_api/` | 내부 FastAPI (포트 8001, 밖에 열지 않음) |
+| `backend/src/modules/phoneme/` | NestJS 프록시 (로그인 필요) |
+| `frontend/src/app/lab/` | 실험실 화면 |
+| `analyzer/bench/` | 모델 비교 도구 · 합성 시험 세트 · 결과 |
+
+### API (`http://localhost:4000/api`, Bearer 토큰)
+| 메서드 | 경로 | 입력 | 설명 |
+|---|---|---|---|
+| POST | `/phoneme/recognize` | `audio`, `models?`, `inventoryMode?` (`korean`·`full_ipa`), `topK?` | 목표 없이 인식. 모델별 `raw`(원본) · `normalized` |
+| POST | `/phoneme/compare` | JSON `{phones, targetText}` | 이미 나온 음소 ↔ 목표 |
+| POST | `/pronunciation/analyze` | `audio`, `targetText`, `models?` | 인식 → 비교 → `consensus` · `practiceRecommendations` |
+| GET | `/phoneme/models` | | 모델 목록·라이선스·쓸 수 없는 이유 |
+| GET | `/phoneme/health` | | 상태·지연 |
+
+### 시험해 본 결과 (요약)
+합성 음성 190개(목표 단어 + 일부러 틀린 발음, 잡음 3단계)로 쓸 수 있는 모델 3개를 비교했다. **합성음은 실제 청각장애인 발화가 아니므로 모델·설계를 서로 비교하는 데만 의미가 있다.**
+- 받침 생략은 세 모델 모두 100% 잡음. **된소리 구분이 가장 약함** (ㄲ→ㄱ)
+- 기준선 Zipformer 가 비단어를 실제 단어로 바꿔 적음: 우탄→"우산", 카방→"가방", 김티→"김치"
+- 모델 하나로는 정상인데 오류로 보는 비율이 약 35% → **두 모델 합의로 20%** (감지율 69%→65%). 그래서 합의를 기본 출력으로 씀
+- 표 전체·혼동표·불확실 기준값 실험: [`docs/phonetic-engine.md`](docs/phonetic-engine.md)
+
+### 내 녹음으로 같은 시험 돌리기
+```bash
+# 폴더 안: wav 파일들 + manifest.json  [{"file":"a.wav","target":"사과","spoken":"타과","type":"consonant_sub","truthJamo":"ㅌㅏㄱㅘ"}]
+# truthJamo = 사람이 들은 대로 적은 정답 (목표 단어가 아님)
+docker compose cp ./my_set phonetic:/data/my_set   # 녹음 폴더를 컨테이너 안으로
+docker compose exec phonetic python -m bench.run_bench /data/my_set --models zipa-cr-small,allosaurus-np,zipformer-ko --snr clean,20,10 --out /tmp/report.json
+```
+
+### 아직 안 된 것
+- ZIPA·slplab 실측 (개발 환경에서 Hugging Face 접속이 막혀 연결부만 가짜 모델로 확인)
+- 사람이 녹음·전사한 시험 세트 (PLAN §8.1) — 지금 수치는 합성음 기준
+- 기존 학습 흐름(/attempts 결과 화면)에 새 엔진 연결 (Phase 6) — 지금은 실험실에서만
+- `docker compose` 전체 빌드는 개발 환경에서 돌려 보지 못함 (Docker 데몬 없음). 화면·API·엔진은 직접 띄워서 확인
 
 ## 실행
 ```bash
@@ -91,5 +191,8 @@ cd frontend && npx vitest run                                                   
 | [Allosaurus](https://github.com/xinjli/allosaurus) uni2005 | 소리 단위 교차 확인 (`analyzer/malang_analyzer/phones.py` 는 이 코드의 특징 추출·모델 구조를 numpy로 옮긴 것) | **GPL-3.0** |
 | [Praat](https://www.fon.hum.uva.nl/praat/) · parselmouth | 음높이·포먼트 | GPL-3.0 |
 | Tesseract (kor) | 사진 원고 글자 읽기 | Apache-2.0 |
+| [ZIPA](https://github.com/lingjzhu/zipa) ZIPA-CR small | 음소 엔진 (IPA). `ns` 모델(CC BY-NC-SA)은 쓰지 않음 | 코드 MIT · 가중치 CC BY 4.0 |
+| [slplab 한국어 음소 Wav2Vec2](https://huggingface.co/slplab/wav2vec2-XLSR-300m_KoreanPhonene_spoken_by_foreigners) | 음소 엔진 (선택) | **표기 없음 — 배포 전 확인 필요** |
+| [facebook/wav2vec2-xlsr-53-espeak-cv-ft](https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft) | 음소 엔진 (선택) | Apache-2.0 |
 
 GPL-3.0 구성 요소가 있어서, 분석 워커를 배포할 때는 GPL-3.0 조건(소스 공개 등)을 따라야 한다. 이 저장소에는 아직 라이선스 파일이 없다.

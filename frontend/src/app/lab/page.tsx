@@ -178,10 +178,10 @@ export default function LabPage() {
             ))}
             {out?.practiceRecommendations && out.practiceRecommendations.length > 0 && (
               <Card className="text-sm">
-                <b>이번 녹음에서 음소 모델들이 같이 ‘달라요’라고 본 소리</b>
+                <b>이번 녹음에서 모든 모델이 ‘달라요’라고 본 소리</b>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {out.practiceRecommendations.map((p) => (
-                    <Chip key={p.symbol} tone="coral">{p.symbol} · {p.agreeingModels.length}개 모델</Chip>
+                    <Chip key={p.symbol} tone="coral">{p.symbol} · {p.agreeingModels.length}개 모델 모두</Chip>
                   ))}
                 </div>
                 <p className="mt-2 text-xs text-muted">한 번 녹음만 보고 정한 것이라 참고용이에요.</p>

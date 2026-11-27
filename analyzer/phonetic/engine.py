@@ -78,7 +78,7 @@ def analyze(clip: AudioClip, target_text: str, models: list[str] | None = None, 
             continue
         out["compare"][r["model"]["id"]] = compare(r["normalized"]["phones"], target_text, acoustic=rec["audio"]["quality"])
     out["consensus"] = consensus(out["compare"])
-    out["practiceRecommendations"] = recommend(out["compare"])
+    out["practiceRecommendations"] = recommend(out["compare"], out["consensus"])
     return out
 
 
@@ -116,21 +116,17 @@ def consensus(compares: dict) -> dict | None:
             "summary": {v: sum(1 for x in slots if x["verdict"] == v) for v in ("same", "different", "uncertain")}}
 
 
-def recommend(compares: dict) -> list[dict] | None:
-    """이번 녹음에서 음소 모델들이 공통으로 '확실하게' 다르다고 본 목표 소리만 추천. 누적 기록 기반 추천은 워커에서."""
-    phone = {k: v for k, v in compares.items() if k != "zipformer-ko"}
-    if not phone:
+def recommend(compares: dict, cons: dict | None = None) -> list[dict] | None:
+    """이번 녹음에서 '모든 모델이 확실하게 다르다'(합의 different)고 본 목표 소리만 추천.
+    모델이 하나뿐이면 합의가 없으므로 추천하지 않는다(None). 누적 기록 기반 추천은 워커에서."""
+    if not cons:
         return None
-    counts: dict[str, dict] = {}
-    for mid, c in phone.items():
-        for o in c["ops"]:
-            if o["type"] in ("sub", "del") and not o["uncertain"] and o["target"]:
-                k = o["target"]["jamo"]
-                e = counts.setdefault(k, {"symbol": k, "models": set(), "categories": set()})
-                e["models"].add(mid)
-                if o["category"]:
-                    e["categories"].add(o["category"])
-    need = max(1, len(phone) // 2 + (len(phone) % 2))
-    recs = [{"symbol": v["symbol"], "agreeingModels": sorted(v["models"]), "categories": sorted(v["categories"]),
-             "reason": "this_attempt_only"} for v in counts.values() if len(v["models"]) >= need]
-    return recs
+    out: dict[str, dict] = {}
+    for sl in cons["slots"]:
+        if sl["verdict"] != "different":
+            continue
+        k = sl["target"]["jamo"]
+        e = out.setdefault(k, {"symbol": k, "agreeingModels": cons["models"], "heardAs": [], "reason": "consensus_this_attempt"})
+        if sl["heardAs"]:
+            e["heardAs"].append(sl["heardAs"])
+    return list(out.values())
