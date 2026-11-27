@@ -10,7 +10,9 @@ import { VowelMap } from '@/features/vowels/VowelMap';
 import { CONSONANTS } from '@/utils/hangul';
 import { VOWEL_TARGETS } from '@/utils/lpc';
 import { errorText } from '@/services/api';
-import { contentApi, planApi } from '@/services/endpoints';
+import { safePath } from '@/features/record/NextStepCard';
+import { type Pos, brief, describe, slotAt } from '@/features/record/nextStep';
+import { attemptsApi, contentApi, planApi } from '@/services/endpoints';
 import type { Attempt } from '@/types/api';
 
 const CHEER = ['좋아요, 끝까지 이어서!', '천천히, 또박또박!', '끊지 말고 이어서 말해요'];
@@ -21,7 +23,11 @@ function Practice() {
   const sound = sp.get('sound') ?? undefined;
   // 내 글로 연습에서 바뀐 단어 연습: /practice/custom?text=...
   const custom = itemId === 'custom' ? (sp.get('text') ?? '').slice(0, 60) : null;
-  const from = sp.get('from');
+  const from = safePath(sp.get('from'));
+  // 결과 화면의 ‘○만 말해 보기’에서 왔을 때: 원래 녹음(cmp)의 그 자리(syl·pos)와 비교한다
+  const cmpId = custom !== null ? sp.get('cmp') : null;
+  const cmpSyl = Number(sp.get('syl') ?? 0);
+  const cmpPos = (['onset', 'vowel', 'coda'].includes(sp.get('pos') ?? '') ? sp.get('pos') : 'onset') as Pos;
   const isVowel = !!sound && !CONSONANTS.includes(sound) && !!SHAPE_OF[sound];
   const clock = useMouthClock(isVowel);
   const router = useRouter();
@@ -31,6 +37,7 @@ function Practice() {
     queryFn: () => (custom !== null ? Promise.resolve({ id: 'custom', kind: (custom.length > 6 ? 'SENTENCE' : 'WORD') as 'WORD' | 'SENTENCE', text: custom, pronunciation: custom, note: null, targetSounds: [] }) : contentApi.item(itemId)),
   });
   const plan = useQuery({ queryKey: ['plan'], queryFn: planApi.today });
+  const origin = useQuery({ queryKey: ['attempt', cmpId], queryFn: () => attemptsApi.get(cmpId!), enabled: !!cmpId });
   const [done, setDone] = useState<Attempt | null>(null);
   const [exit, setExit] = useState(false);
   const flow = useAttemptFlow(
@@ -53,6 +60,14 @@ function Practice() {
   const progress = p && custom === null ? Math.min(1, p.completed / p.goal) : undefined;
   const recording = flow.rec.state === 'recording';
   const vp = done?.result?.vowelPoint;
+  const org = cmpId ? origin.data : undefined;
+  const before = org ? slotAt(org.result, cmpSyl, cmpPos) : null;
+  const after = org && done ? slotAt(done.result, 0, cmpPos) : null;
+  const backToWord = org
+    ? org.itemId
+      ? `/practice/${org.itemId}${org.soundSymbol ? `?sound=${encodeURIComponent(org.soundSymbol)}` : ''}`
+      : `/practice/custom?text=${encodeURIComponent(org.targetText)}${from ? `&from=${encodeURIComponent(from)}` : ''}`
+    : null;
 
   return (
     <AppShell tabs={false} wide>
@@ -68,7 +83,7 @@ function Practice() {
         <div className="flex flex-col">
           <div className="flex flex-col gap-1 px-6 pt-3">
             <span className="text-[13px] font-bold text-brand-dark">
-              {custom !== null ? '내 글로 연습 · 바뀐 단어' : '따라 말하기'}
+              {org ? `‘${org.targetText}’의 ‘${it.text}’만 말해 보기` : custom !== null ? '내 글로 연습 · 바뀐 단어' : '따라 말하기'}
               {sound ? ` · ${sound}` : ''}
             </span>
             <h1 className="font-jua text-[24px]">{it.kind === 'SENTENCE' ? '오늘의 문장 · 끊지 말고 이어서' : '보고 그대로 말해요'}</h1>
@@ -127,9 +142,31 @@ function Practice() {
                 <MicButton recording={recording} onClick={() => (setDone(null), flow.toggle())} label={done && !recording ? '다시 녹음' : undefined} />
               </>
             )}
-            <Button onClick={() => done && router.push(`/result/${done.id}${from ? `?from=${encodeURIComponent(from)}` : ''}`)} disabled={!done}>
+            {org && done && before ? (
+              <>
+                <Card aria-label="원래 녹음과 비교" className="flex w-full flex-col gap-2 border-2 border-brand-border text-sm">
+                  <b className="text-[13px] text-brand-dark">원래 녹음과 비교 · {cmpPos === 'onset' ? '첫소리' : cmpPos === 'coda' ? '받침' : '모음'}</b>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                    <dt className="text-sub">목표</dt>
+                    <dd className="font-jua text-base">{before.jamo}</dd>
+                    <dt className="text-sub">첫 시도 · ‘{org.targetText}’</dt>
+                    <dd className="font-jua text-base">{brief(before)}</dd>
+                    <dt className="text-sub">이번 시도 · ‘{it.text}’</dt>
+                    <dd className="font-jua text-base">{brief(after)}</dd>
+                  </dl>
+                  <p className="leading-relaxed text-sub">{after ? `이번 시도는 ${describe(after)}.` : '이번 녹음에서는 그 소리의 결과를 얻지 못했어요.'}</p>
+                  <p className="text-xs text-muted">한 글자만 말한 결과예요. 단어 안에서는 다르게 들릴 수 있으니 단어로 다시 확인해요.</p>
+                </Card>
+                {backToWord && <Button href={backToWord}>‘{org.targetText}’ 다시 해보기</Button>}
+                <button type="button" onClick={() => router.push(`/result/${done.id}${from ? `?from=${encodeURIComponent(from)}` : ''}`)} className="min-h-[44px] text-sm font-bold text-sub underline underline-offset-4">
+                  이번 녹음 자세히 보기
+                </button>
+              </>
+            ) : (
+              <Button onClick={() => done && router.push(`/result/${done.id}${from ? `?from=${encodeURIComponent(from)}` : ''}`)} disabled={!done}>
               내 소리 확인하기
             </Button>
+            )}
             {!done && <span className="text-xs text-muted">녹음해야 다음으로 넘어가요</span>}
           </div>
         </div>

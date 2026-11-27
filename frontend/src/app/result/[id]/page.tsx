@@ -1,4 +1,6 @@
 'use client';
+import { NextStepCard } from '@/features/record/NextStepCard';
+import { pickFocus } from '@/features/record/nextStep';
 import { PhoneticPanel } from '@/features/record/PhoneticPanel';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -87,6 +89,8 @@ function Result() {
   const okCount = r?.phonemes?.ops.filter((o) => o.target && (o.type === 'same' || o.type === 'allowed')).length ?? 0;
   const tgtCount = r?.phonemes?.ops.filter((o) => o.target).length ?? 0;
   const isExercise = at.context === 'EXERCISE';
+  // 다음에 할 일: 목표와 같다고 확인되지 않은 첫 소리 (한 글자짜리 연습·발성 연습에는 띄우지 않음)
+  const focus = !isExercise && at.status === 'DONE' && [...at.targetText].filter((c) => c >= '가' && c <= '힣').length >= 2 ? pickFocus(at.targetPronunciation, r) : null;
   const good = r?.phonemes?.ops.filter((o) => o.target && (o.type === 'same' || o.type === 'allowed')).map((o) => o.target!.symbol) ?? [];
   const goodVowels = [...new Set(good.filter((s) => !'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'.includes(s)))];
   const v = r?.voice;
@@ -220,6 +224,7 @@ function Result() {
           {r.feedback.tip}
         </p>
       )}
+      {focus && <NextStepCard at={at} focus={focus} from={from} />}
       <div className="mx-5 mt-2 flex items-center justify-between text-xs text-muted">
         <button type="button" onClick={play} disabled={!at.audioAvailable} className="min-h-[44px] font-bold text-brand-dark disabled:text-faint">
           {at.audioAvailable ? '내 녹음 다시 듣기' : '원본은 보관 기간이 지나 지웠어요'}
@@ -241,6 +246,17 @@ function Result() {
           </Button>
         </Card>
       )}
+      {focus ? (
+        // 큰 버튼은 위 '다음에 할 일' 하나뿐 — 나머지는 보조 링크
+        <div className="mt-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-5 pt-5 text-sm font-bold text-sub">
+          <button type="button" onClick={retry} className="min-h-[44px] underline underline-offset-4">
+            ‘{at.targetText}’ 통째로 다시 녹음
+          </button>
+          <button type="button" onClick={goNext} className="min-h-[44px] underline underline-offset-4">
+            {goalDone || !next ? '나중에 하고 마치기' : '나중에 하고 다음으로'}
+          </button>
+        </div>
+      ) : (
       <div className="mt-auto flex flex-col gap-2 px-5 pt-5">
         <div className="grid grid-cols-[1fr_1.4fr] gap-2">
           {sym ? (
@@ -256,6 +272,7 @@ function Result() {
           {at.passed ? (goalDone || !next ? '오늘 학습 마치기' : '다음 단어로') : goalDone || !next ? '나중에 하고 마치기' : '나중에 하고 다음으로 넘어가기'}
         </Button>
       </div>
+      )}
 
       <Sheet open={help} onClose={() => setHelp(false)} label="3번 연속 어려울 때">
         <b className="font-jua text-[24px]">{sym}이 계속 어렵죠? 괜찮아요</b>

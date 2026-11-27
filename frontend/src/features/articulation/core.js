@@ -401,6 +401,7 @@ export function mount(container,ch,opts={}){
    <ol class="sr">${phasesOf(g,s).map(p=>`<li>${p.label}</li>`).join('')}</ol>
    <div class="foot">교육용 모형이에요. 내 실제 혀 위치를 잰 것이 아니라 표준 발음의 움직임을 보여줘요.</div>`;
   const A=startAnim(g,s);
+  if(opts.vowel&&opts.vowel!=='a'){const vb=container.querySelector(`.vsel button[data-v="${opts.vowel}"]`);if(vb)vb.click()}  // 뒤에 오는 모음을 미리 골라 둠
   if(reduce&&A){const b=container.querySelector('#aPlay');if(b)b.click()}  // 움직임 줄이기 설정이면 멈춘 채로 시작
   return()=>{if(ROOT===container){stopAnim();ROOT=null}container.innerHTML=''};
 }
