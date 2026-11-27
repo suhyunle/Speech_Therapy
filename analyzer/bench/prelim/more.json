@@ -1,0 +1,136 @@
+{
+ "normal_speech_proxy": [
+  {
+   "wav": 0,
+   "refLen": 39,
+   "allo_per": 0.487,
+   "zf_per": 0.0
+  },
+  {
+   "wav": 1,
+   "refLen": 32,
+   "allo_per": 0.406,
+   "zf_per": 0.0
+  },
+  {
+   "wav": 2,
+   "refLen": 70,
+   "allo_per": 0.457,
+   "zf_per": 0.0
+  },
+  {
+   "wav": 3,
+   "refLen": 30,
+   "allo_per": 0.6,
+   "zf_per": 0.0
+  }
+ ],
+ "noise": [
+  {
+   "wav": 0,
+   "snr": 20,
+   "allo_change": 0.459,
+   "zf_char_change": 0.0,
+   "zf_text": "그는괜찮은척하려고애쓰는것같았다."
+  },
+  {
+   "wav": 0,
+   "snr": 10,
+   "allo_change": 0.703,
+   "zf_char_change": 0.059,
+   "zf_text": "그는괜찮은척하려고애쓰는것같았지다."
+  },
+  {
+   "wav": 0,
+   "snr": 5,
+   "allo_change": 0.838,
+   "zf_char_change": 0.706,
+   "zf_text": "걔는괜찮으셔도에스닝도잡혔시다."
+  },
+  {
+   "wav": 1,
+   "snr": 20,
+   "allo_change": 0.219,
+   "zf_char_change": 0.0,
+   "zf_text": "지하철에서다리를벌리고앉지마라."
+  },
+  {
+   "wav": 1,
+   "snr": 10,
+   "allo_change": 0.375,
+   "zf_char_change": 0.375,
+   "zf_text": "지하철에서자립을벌리고앉진않아."
+  },
+  {
+   "wav": 1,
+   "snr": 5,
+   "allo_change": 0.438,
+   "zf_char_change": 0.375,
+   "zf_text": "지하철에서가리를벌리고한치는거야."
+  },
+  {
+   "wav": 2,
+   "snr": 20,
+   "allo_change": 0.254,
+   "zf_char_change": 0.061,
+   "zf_text": "부모가저지르는큰실수중하나는자기아이를다른지마이와비교하는것이다."
+  },
+  {
+   "wav": 2,
+   "snr": 10,
+   "allo_change": 0.577,
+   "zf_char_change": 0.273,
+   "zf_text": "부모가저기그러는실수중에서하나는자기아이를다른지마이과비교하는것이다."
+  },
+  {
+   "wav": 2,
+   "snr": 5,
+   "allo_change": 0.662,
+   "zf_char_change": 0.485,
+   "zf_text": "부모가저기를흰실패했지만은자기아이를다른지아이가두려워하는샷이야."
+  },
+  {
+   "wav": 3,
+   "snr": 20,
+   "allo_change": 0.464,
+   "zf_char_change": 0.0,
+   "zf_text": "주민등록증을보여주시겠어요?"
+  },
+  {
+   "wav": 3,
+   "snr": 10,
+   "allo_change": 0.5,
+   "zf_char_change": 0.071,
+   "zf_text": "주민등록증을보여주시겠어?"
+  },
+  {
+   "wav": 3,
+   "snr": 5,
+   "allo_change": 0.893,
+   "zf_char_change": 0.571,
+   "zf_text": "선생님들을도와주시겠어?"
+  }
+ ],
+ "fabrication": {
+  "silence": {
+   "allo_kor": "",
+   "allo_full": "",
+   "zipformer": ""
+  },
+  "white_noise_-30dB": {
+   "allo_kor": "a ɪ",
+   "allo_full": "a ɪ",
+   "zipformer": ""
+  },
+  "hum_120Hz": {
+   "allo_kor": "",
+   "allo_full": "",
+   "zipformer": ""
+  },
+  "hiss_band_4-8k": {
+   "allo_kor": "ɛ a",
+   "allo_full": "ə ts a",
+   "zipformer": ""
+  }
+ }
+}

@@ -35,6 +35,9 @@ Speech_Therapy/
 └── docker-compose.yml
 ```
 
+## 새 음소 인식 엔진 (브랜치 feat/phonetic-engine)
+설정 → **발음 엔진 실험실** 에서 녹음하면 모델별로 들린 소리 그대로(한글 추정·IPA·후보)와 목표 대비 비교, 모델 합의를 보여준다. 설계는 `PLAN.md`, 사용법·시험 결과는 `docs/phonetic-engine.md`.
+
 ## 실행
 ```bash
 cp .env.example .env    # 값 채우기 (docs/deployment.md)
@@ -44,7 +47,7 @@ docker compose --env-file .env up --build
 
 ## 테스트
 ```bash
-cd analyzer && ASR_MODEL_DIR=../models/sherpa-onnx-zipformer-korean-2024-06-24 .venv/bin/python -m pytest -q   # 48개 (모델 없으면 3개 건너뜀)
+cd analyzer && ASR_MODEL_DIR=../models/sherpa-onnx-zipformer-korean-2024-06-24 .venv/bin/python -m pytest -q   # 기존 52 + 음소 엔진 44 (모델·torch 없으면 일부 건너뜀)
 cd backend && npx jest && npm run test:e2e                                                                       # 단위 17 · 통합 32
 cd frontend && npx vitest run                                                                                    # 9개
 ```

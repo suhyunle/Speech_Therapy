@@ -1,0 +1,57 @@
+{
+ "boxcar_48k_to_16k_dB": {
+  "1000": -0.05,
+  "2000": -0.2,
+  "4000": -0.81,
+  "5000": -1.29,
+  "6000": -1.89,
+  "7000": -2.63,
+  "7500": -3.05
+ },
+ "boxcar_alias_passthrough_dB": {
+  "9000": -4.61,
+  "10000": -5.92,
+  "12000": -9.54
+ },
+ "boxcar_44k_to_16k_dB_approx": {
+  "4000": -0.97,
+  "6000": -2.26,
+  "7500": -3.69
+ },
+ "sibilant_like_frames": 114,
+ "sibilant_energy_above_3_8kHz_median": 0.93,
+ "numpy_port_regression": [
+  {
+   "wav": 0,
+   "orig_len": 37,
+   "port_len": 38,
+   "identical": false,
+   "orig": "k ʌ l ʌ n t̪ʰ æ n tʰ æ n iː",
+   "port": "k ʌ l ʌ n t̪ʰ æ n ɕ æ n iː"
+  },
+  {
+   "wav": 1,
+   "orig_len": 32,
+   "port_len": 32,
+   "identical": false,
+   "orig": "ɕ i æ s ʌ ɾ e ɪ s̪ a o tʰ",
+   "port": "ɕ i æ s ʌ ɾ e ɪ s̪ a o tʰ"
+  },
+  {
+   "wav": 2,
+   "orig_len": 71,
+   "port_len": 70,
+   "identical": false,
+   "orig": "p uː m o k a ɪ tʰ i a o t̪",
+   "port": "p uː m o k a ɪ tʰ i a o t̪"
+  },
+  {
+   "wav": 3,
+   "orig_len": 28,
+   "port_len": 30,
+   "identical": false,
+   "orig": "ɨ m i ŋ t ɨ ʌ n o uː t̪ e",
+   "port": "t̪ʰ ɨ m i n t ɨ k ʌ n o uː"
+  }
+ ]
+}

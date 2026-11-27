@@ -24,6 +24,7 @@ import { UsersModule } from './modules/users/users.module';
 import { TrainingModule } from './modules/training/training.module';
 import { ScriptsModule } from './modules/scripts/scripts.module';
 import { NotifyModule } from './modules/notify/notify.module';
+import { PhonemeModule } from './modules/phoneme/phoneme.module';
 
 /** 보관 기간이 지난 녹음 원본을 1시간마다 지운다 (분석 글자·측정값은 남김) */
 @Injectable()
@@ -69,6 +70,7 @@ export class RetentionJob implements OnModuleInit, OnModuleDestroy {
     TrainingModule,
     ScriptsModule,
     NotifyModule,
+    PhonemeModule,
   ],
   controllers: [AuthController],
   providers: [

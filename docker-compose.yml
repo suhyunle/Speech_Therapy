@@ -45,6 +45,7 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-말랑말랑 <no-reply@example.com>}
       PORT: 4000
+      PHONETIC_URL: ${PHONETIC_URL:-http://phonetic:8001}
     volumes: [recordings:/data/storage]
     ports: ["4000:4000"]
 
@@ -62,6 +63,27 @@ services:
     deploy:
       replicas: 1
 
+  # 음소 엔진 내부 API (밖에 열지 않음 — api 가 /api/phoneme/* 로 프록시)
+  # 처음 시작할 때 ZIPA-CR small(CC BY 4.0) ONNX 를 Hugging Face 에서 받아 phonetic-models 볼륨에 둔다 (실패해도 다른 모델로 동작)
+  phonetic:
+    build:
+      context: ./analyzer
+      args:
+        WITH_HF_MODELS: ${WITH_HF_MODELS:-0}
+    command: ["sh", "-c", "python -m phonetic.fetch zipa || echo 'ZIPA 내려받기 실패 — 다른 모델로 시작'; exec uvicorn phonetic_api.main:app --host 0.0.0.0 --port 8001"]
+    environment:
+      MODELS_DIR: /models
+      ZIPA_DIR_HINT: /models/zipa
+      HF_HOME: /models/hf
+      ASR_THREADS: ${ASR_THREADS:-2}
+      PHONETIC_MODELS: ${PHONETIC_MODELS:-}
+      PHONETIC_DEFAULT_MODELS: ${PHONETIC_DEFAULT_MODELS:-}
+    volumes: [phonetic-models:/models/zipa, phonetic-hf:/models/hf]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8001/api/health')"]
+      interval: 10s
+      retries: 30
+
   web:
     build:
       context: ./frontend
@@ -73,3 +95,5 @@ services:
 volumes:
   db-data:
   recordings:
+  phonetic-models:
+  phonetic-hf:
