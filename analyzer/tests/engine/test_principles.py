@@ -73,3 +73,28 @@ def _wav_bytes(x):
     b = io.BytesIO()
     sf.write(b, x, 16000, format="WAV")
     return b.getvalue()
+
+
+def test_api_limits_and_lab_page_headers():
+    """입력 제한: 너무 긴 녹음·긴 목표는 거절. 실험실 페이지는 틀 안에 못 넣고 외부 자원을 못 부른다."""
+    from fastapi.testclient import TestClient
+
+    from phonetic_api.main import MAX_SECONDS, app
+
+    c = TestClient(app)
+    long_wav = _wav_bytes(np.zeros(int(16000 * (MAX_SECONDS + 1)), np.float32))
+    r = c.post("/api/phoneme/recognize", files={"audio": ("a.wav", long_wav, "audio/wav")})
+    assert r.status_code == 413 and r.json()["detail"]["code"] == "AUDIO_TOO_LONG"
+    r = c.post("/api/phoneme/recognize", files={"audio": ("a.txt", b"not audio at all", "text/plain")})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "UNREADABLE_AUDIO" and "/" not in r.json()["detail"]["message"]
+    r = c.post("/api/phoneme/compare-recognition", json={"recognitionId": "x", "targetText": "가" * 41})
+    assert r.status_code == 422
+    r = c.post("/api/phoneme/compare", json={"phones": [{}] * 401, "targetText": "가방"})
+    assert r.status_code == 422
+    h = c.get("/").headers
+    assert h["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in h["content-security-policy"] and h["x-content-type-options"] == "nosniff"
+
+
+def test_lab_binds_localhost_by_default():
+    src = (PKG / "lab.py").read_text(encoding="utf-8")
+    assert 'host = "0.0.0.0" if a.lan else "127.0.0.1"' in src

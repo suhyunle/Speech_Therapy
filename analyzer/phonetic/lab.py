@@ -106,6 +106,8 @@ def self_signed(dirp: Path, ip: str | None) -> tuple[str, str]:
             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
             .not_valid_after(now + datetime.timedelta(days=30)).add_extension(x509.SubjectAlternativeName(alt), critical=False)
             .sign(key, hashes.SHA256()))
+    key_p.touch(mode=0o600, exist_ok=True)
+    key_p.chmod(0o600)  # 개인 키는 나만 읽게
     key_p.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     crt_p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     return str(key_p), str(crt_p)
@@ -117,6 +119,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--no-zipa", action="store_true")
     ap.add_argument("--slplab", action="store_true", help="slplab·espeak Wav2Vec2 도 (torch·transformers 필요)")
+    ap.add_argument("--lan", action="store_true", help="같은 네트워크의 다른 기기에서도 접속 허용 (로그인이 없으니 믿을 수 있는 와이파이에서만)")
     ap.add_argument("--check", action="store_true", help="모델 자체 점검만 하고 끝내기")
     a = ap.parse_args()
     sys.path.insert(0, str(ROOT / "analyzer"))
@@ -131,12 +134,14 @@ def main() -> None:
     if a.https:
         port = a.port or 8443
         key, crt = self_signed(MODELS / "lab-cert", ip)
-        print(f"\n  PC:     https://localhost:{port}\n  휴대폰: https://{ip}:{port}  (같은 와이파이, 경고 화면에서 '고급 → 계속')\n")
+        print(f"\n  PC:     https://localhost:{port}\n  휴대폰: https://{ip}:{port}  (같은 와이파이, 경고 화면에서 '고급 → 계속')")
+        print("  주의: 이 주소는 로그인이 없어요. 같은 와이파이의 누구나 열 수 있으니 집·개인 핫스팟에서만 쓰고, 끝나면 Ctrl+C 로 꺼 주세요.\n")
         uvicorn.run("phonetic_api.main:app", host="0.0.0.0", port=port, ssl_keyfile=key, ssl_certfile=crt)
     else:
         port = a.port or 8001
+        host = "0.0.0.0" if a.lan else "127.0.0.1"  # 기본은 이 PC 에서만 열린다
         print(f"\n  PC 브라우저에서 열기: http://localhost:{port}\n  (휴대폰은 --https 로 다시 실행)\n")
-        uvicorn.run("phonetic_api.main:app", host="0.0.0.0", port=port)
+        uvicorn.run("phonetic_api.main:app", host=host, port=port)
 
 
 if __name__ == "__main__":

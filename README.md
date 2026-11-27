@@ -57,6 +57,8 @@ Speech_Therapy/
 
 **확인한 것 / 못 한 것** — 애니메이션은 소리 배우기 화면에서 실제로 띄워 확인. 엔진 연결은 테스트(104개)와 실제 음성으로 파이프라인 실행까지. **ZIPA 가 주가 되는 경로는 가짜 모델로만 확인**(개발 환경에서 가중치를 받을 수 없음). 결과 화면은 타입 검사만 — DB·NestJS 를 띄우지 못해 화면으로 보지 못했다. 혀 위치의 해부학적 정확성은 언어재활사 검토가 필요하다.
 
+점검 기록(빠진 것·접근성·보안, 고친 것 17가지와 남긴 것): [`docs/audit-2026-11-27.md`](docs/audit-2026-11-27.md)
+
 ## 🔬 발음 엔진 실험실 — 새 음소 인식 엔진 (브랜치 `feat/phonetic-engine`)
 
 > 사용자가 **어떤 단어를 말하려 했는지가 아니라, 실제로 어떤 소리를 냈는지** 그대로 꺼내는 엔진.
@@ -74,7 +76,7 @@ git clone https://github.com/suhyunle/Speech_Therapy && cd Speech_Therapy && git
 cd analyzer && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-lab.txt
 python -m phonetic.lab          # 모델 받기(처음 한 번) → http://localhost:8001
-# 휴대폰: python -m phonetic.lab --https  → https://<PC IP>:8443 (같은 와이파이, 인증서 경고에서 계속)
+# 기본은 이 PC 에서만 열린다(로그인이 없어서). 휴대폰: python -m phonetic.lab --https  → https://<PC IP>:8443 (믿을 수 있는 와이파이에서만)
 # 모델이 실제 가중치로 도는지: python -m phonetic.lab --check
 ```
 첫 시험은 목표 단어 없이 **가방 · 까방 · 카방**을 하나씩 녹음 → 모델별 첫소리(ㄱ·ㄲ·ㅋ)와 원본 기호를 표로 비교. 자세한 순서와 확인 범위는 [`docs/phonetic-engine.md`](docs/phonetic-engine.md).

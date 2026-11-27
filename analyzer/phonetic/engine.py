@@ -53,7 +53,7 @@ def recognize(clip: AudioClip, models: list[str] | None = None, inventory_mode: 
             out["results"].append({"model": {"id": mid}, "error": f"unavailable: {e}"})
             continue
         except Exception as e:  # noqa: BLE001 — 추론 중 실패한 모델은 결과에서 빼고 이유를 남긴다
-            out["results"].append({"model": {"id": mid}, "error": f"inference_failed: {type(e).__name__}: {e}"})
+            out["results"].append({"model": {"id": mid}, "error": f"inference_failed: {type(e).__name__}"})  # 내부 경로가 섞인 메시지는 내보내지 않는다
             continue
         norm = normalize(raw)
         out["results"].append({"model": raw.as_dict()["model"], "raw": {k: v for k, v in raw.as_dict().items() if k != "model"},
@@ -63,7 +63,7 @@ def recognize(clip: AudioClip, models: list[str] | None = None, inventory_mode: 
     out["modelAgreement"] = agreement(out["results"])
     out["status"] = "ok"
     out["recognitionDigest"] = _digest([r.get("raw") for r in out["results"]])
-    rid = uuid.uuid4().hex[:12]
+    rid = uuid.uuid4().hex  # 128비트 무작위 — 다른 사람 녹음의 id 를 추측할 수 없게
     out["recognitionId"] = rid
     with _lock:
         _CACHE[rid] = {"t": time.time(), "rec": out}

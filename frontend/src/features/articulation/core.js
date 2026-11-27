@@ -377,6 +377,8 @@ const CSS=`.art{color:var(--ink)}.art .diagram{padding:6px 6px 0}.art .diagram s
 .art .ctl button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .art .lgd{font-size:12px;color:var(--muted);display:flex;gap:10px;margin-left:auto;flex-wrap:wrap;font-weight:600}
 .art .lgd i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.art .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.art button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .art .foot{font-size:12px;color:var(--muted);line-height:1.5;padding:0 10px 10px}`;
 
 /** 이 글자(ㅅ, ㄲ, ㅓ …)의 애니메이션이 있는가 */
@@ -391,11 +393,12 @@ export function mount(container,ch,opts={}){
   container.classList.add('art');Object.entries(VARS).forEach(([k,v])=>container.style.setProperty(k,v));
   const reduce=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   container.innerHTML=`<div class="diagram">${sagittalAnim(g)}</div>
-   <div class="frontrow"><div id="frontA"></div><div style="min-width:0"><div class="label">지금</div><div class="phnow" id="phNow"></div><div class="note">왼쪽은 거울로 볼 때의 입모양이에요.</div></div></div>
-   ${!g.vowel&&s.id!=='ng'&&opts.vowels!==false?`<div class="vsel"><span>뒤에 오는 모음</span>${['a','i','u','o','eu'].map(v=>`<button data-v="${v}" aria-pressed="${v==='a'}">${hg(CHO[s.id],byId(v).s.vi)}</button>`).join('')}</div>`:''}
-   <div class="phs">${phasesOf(g,s).map((p,i)=>`<button class="ph" data-i="${i}">${i+1}. ${p.label}</button>`).join('')}</div>
-   <div class="ctl"><button id="aPlay">일시정지</button><button id="aSlow" aria-pressed="false">느리게</button>
+   <div class="frontrow"><div id="frontA"></div><div style="min-width:0"><div class="label">지금</div><div class="phnow" id="phNow" aria-hidden="true"></div><div class="note">왼쪽은 거울로 볼 때의 입모양이에요.</div></div></div>
+   ${!g.vowel&&s.id!=='ng'&&opts.vowels!==false?`<div class="vsel" role="group" aria-label="뒤에 오는 모음 고르기"><span>뒤에 오는 모음</span>${['a','i','u','o','eu'].map(v=>`<button type="button" data-v="${v}" aria-label="뒤에 오는 모음 ${hg(11,byId(v).s.vi)}" aria-pressed="${v==='a'}">${hg(CHO[s.id],byId(v).s.vi)}</button>`).join('')}</div>`:''}
+   <div class="phs" role="group" aria-label="움직임 단계 — 누르면 그 단계로 가요">${phasesOf(g,s).map((p,i)=>`<button type="button" class="ph" data-i="${i}">${i+1}. ${p.label}</button>`).join('')}</div>
+   <div class="ctl"><button type="button" id="aPlay">일시정지</button><button type="button" id="aSlow" aria-pressed="false">느리게</button>
      <span class="lgd"><span><i style="background:var(--air)"></i>바람</span><span><i style="background:var(--voice)"></i>목소리(떨림)</span></span></div>
+   <ol class="sr">${phasesOf(g,s).map(p=>`<li>${p.label}</li>`).join('')}</ol>
    <div class="foot">교육용 모형이에요. 내 실제 혀 위치를 잰 것이 아니라 표준 발음의 움직임을 보여줘요.</div>`;
   const A=startAnim(g,s);
   if(reduce&&A){const b=container.querySelector('#aPlay');if(b)b.click()}  // 움직임 줄이기 설정이면 멈춘 채로 시작

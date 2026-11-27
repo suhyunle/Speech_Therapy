@@ -51,7 +51,10 @@ export default function LabPage() {
     setBusy(true);
     setErr(null);
     setOut(null);
-    setBlobUrl(URL.createObjectURL(blob));
+    setBlobUrl((old) => {
+      if (old) URL.revokeObjectURL(old); // 이전 녹음은 메모리에서 지운다
+      return URL.createObjectURL(blob);
+    });
     const fd = new FormData();
     fd.append('audio', blob, name);
     if (chosen.length) fd.append('models', chosen.join(','));
@@ -117,7 +120,7 @@ export default function LabPage() {
                 />
                 <span>
                   <b>{m.id}</b> <span className="text-muted">· {m.outputUnit} · {m.license ?? '라이선스 미표기'} · {m.status}</span>
-                  {!m.available && <span className="block text-xs text-coral" title={m.reason}>쓸 수 없음: {(m.reason ?? '').split(/[:(]/)[0].slice(0, 60)}</span>}
+                  {!m.available && <span className="block text-xs text-coral-ink" title={m.reason}>쓸 수 없음: {(m.reason ?? '').split(/[:(]/)[0].slice(0, 60)}</span>}
                 </span>
               </label>
             ))}
@@ -146,11 +149,11 @@ export default function LabPage() {
               }}
             />
           </div>
-          {recording && <div className="h-2 overflow-hidden rounded bg-line"><div className="h-full bg-brand transition-all" style={{ width: `${Math.round(rec.level * 100)}%` }} /></div>}
+          {recording && <div aria-hidden className="h-2 overflow-hidden rounded bg-line"><div className="h-full bg-brand transition-all" style={{ width: `${Math.round(rec.level * 100)}%` }} /></div>}
         </Card>
 
-        {err && <Card className="bg-coral-soft text-sm shadow-none">{err}</Card>}
-        {blobUrl && !busy && <audio src={blobUrl} controls className="w-full" />}
+        {err && <Card role="alert" className="bg-coral-soft text-sm shadow-none">{err}</Card>}
+        {blobUrl && !busy && <audio src={blobUrl} controls className="w-full" aria-label="방금 녹음 다시 듣기" />}
 
         {r && r.status !== 'ok' && (
           <Card className="bg-coral-soft text-sm shadow-none">
@@ -167,7 +170,7 @@ export default function LabPage() {
             <Card className="flex flex-col gap-2 text-sm">
               <div>
                 이번 녹음에 응답한 모델: <b>{(r.respondedModels ?? []).join(' · ') || '없음'}</b>
-                {!!r.failedModels?.length && <span className="block text-xs text-coral">실패해서 뺀 모델: {r.failedModels.map((f) => f.id).join(', ')}</span>}
+                {!!r.failedModels?.length && <span className="block text-xs text-coral-ink">실패해서 뺀 모델: {r.failedModels.map((f) => f.id).join(', ')}</span>}
               </div>
               <table className="w-full text-left">
                 <thead><tr className="text-xs text-muted"><th>모델</th><th>첫소리</th><th>원본 기호 · 후보</th></tr></thead>
@@ -197,7 +200,7 @@ export default function LabPage() {
                     <span
                       key={i}
                       title={Object.entries(c.actualByModel).map(([k, v]) => `${k}: ${v ?? '∅'}`).join('\n')}
-                      className={`rounded-lg px-2 py-1 text-sm ${c.verdict === 'same' ? 'bg-pass-soft text-pass' : c.verdict === 'different' ? 'bg-coral-soft text-coral' : 'bg-amber-50 text-amber-700'}`}
+                      className={`rounded-lg px-2 py-1 text-sm ${c.verdict === 'same' ? 'bg-pass-soft text-pass' : c.verdict === 'different' ? 'bg-coral-soft text-coral-ink' : 'bg-amber-50 text-amber-700'}`}
                     >
                       {c.target.jamo}
                       {c.verdict === 'different' && <> → {c.heardAs ?? '?'}</>}
@@ -241,7 +244,7 @@ function ModelCard({ m, cmp }: { m: ModelResult; cmp?: Compare }) {
       </div>
       <div className="font-jua text-[32px] leading-none">{n.hangulEstimate.text || '—'}</div>
       {n.hangulEstimate.approximate && <span className="text-xs text-muted">한글로 다 옮기지 못한 소리가 있어요 (· 또는 자모로 표시)</span>}
-      {n.derivedFromSpelling && <span className="text-xs text-coral">받아쓰기 모델 — 철자를 자모로 쪼갠 것이고 실제 음소가 아니에요 (비교 기준선)</span>}
+      {n.derivedFromSpelling && <span className="text-xs text-coral-ink">받아쓰기 모델 — 철자를 자모로 쪼갠 것이고 실제 음소가 아니에요 (비교 기준선)</span>}
       <div className="break-all rounded-lg bg-line/40 px-2 py-1 font-mono text-xs">원본: {m.raw?.text || '(없음)'}</div>
       <div className="flex flex-wrap gap-1">
         {n.phones.map((p) => (
@@ -250,6 +253,9 @@ function ModelCard({ m, cmp }: { m: ModelResult; cmp?: Compare }) {
             onClick={() => setOpen(open === p.i ? null : p.i)}
             className={`rounded-lg border px-2 py-1 text-sm ${p.status === 'confident' ? 'border-line' : p.status === 'uncertain' ? 'border-amber-400 bg-amber-50' : 'border-dashed border-muted bg-line/30'}`}
             title={p.reasons.join(', ')}
+            type="button"
+            aria-expanded={open === p.i}
+            aria-label={`${p.jamo ?? p.ipa ?? '소리'}${p.status === 'uncertain' ? ', 확실하지 않음' : p.status === 'unmappable' ? ', 한글로 옮길 수 없음' : ''} — 자세히 보기`}
           >
             {p.jamo ?? p.ipa}
             <span className="ml-1 text-[10px] text-muted">{p.ipa}</span>
@@ -276,7 +282,7 @@ function ModelCard({ m, cmp }: { m: ModelResult; cmp?: Compare }) {
               <span
                 key={i}
                 title={[o.category, ...o.uncertainReasons].filter(Boolean).join(', ')}
-                className={`rounded-lg px-2 py-1 text-xs ${o.uncertain ? 'bg-amber-50 text-amber-700' : o.type === 'match' || o.type === 'allowed' ? 'bg-pass-soft text-pass' : 'bg-coral-soft text-coral'}`}
+                className={`rounded-lg px-2 py-1 text-xs ${o.uncertain ? 'bg-amber-50 text-amber-700' : o.type === 'match' || o.type === 'allowed' ? 'bg-pass-soft text-pass' : 'bg-coral-soft text-coral-ink'}`}
               >
                 {o.target?.jamo ?? '∅'}→{o.actual ? (o.actual.jamo ?? o.actual.raw) : '∅'} {o.uncertain ? '확실하지 않음' : OP_LABEL[o.type]}
               </span>

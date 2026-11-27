@@ -13,8 +13,9 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 /**
  * 음소 엔진(analyzer/phonetic_api, 내부 서비스) 프록시.
@@ -22,6 +23,11 @@ import { IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLen
  * - 녹음은 저장하지 않는다 (실험실 화면용). 학습 기록 저장은 기존 /attempts 흐름을 쓴다.
  */
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+/** 모델 추론은 무거워서 다른 API(분당 300회)보다 훨씬 적게 허용한다 */
+const HEAVY = { default: { ttl: 60_000, limit: 20 } };
+const AUDIO_TYPES = /^(audio\/|video\/webm|video\/mp4|application\/octet-stream)/;
+const audioOnly = (_req: unknown, file: { mimetype: string }, cb: (e: Error | null, ok: boolean) => void) =>
+  AUDIO_TYPES.test(file.mimetype) ? cb(null, true) : cb(new BadRequestException({ code: 'NOT_AUDIO', message: '녹음 파일만 올릴 수 있어요' }), false);
 
 class RecognizeDto {
   @IsOptional() @IsString() @MaxLength(200) models?: string;
@@ -34,7 +40,7 @@ class AnalyzeDto extends RecognizeDto {
 }
 
 class CompareDto {
-  @IsArray() phones!: Record<string, unknown>[];
+  @IsArray() @ArrayMaxSize(400) phones!: Record<string, unknown>[];
   @IsString() @MinLength(1) @MaxLength(40) targetText!: string;
   @IsOptional() @IsString() @MaxLength(80) targetPronunciation?: string;
 }
@@ -80,9 +86,10 @@ export class PhonemeController {
   constructor(private s: PhonemeService) {}
 
   /** 목표 단어 없이 음성만으로 음소 인식 */
+  @Throttle(HEAVY)
   @Post('phoneme/recognize')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO_BYTES } }))
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO_BYTES, files: 1 }, fileFilter: audioOnly }))
   recognize(@Body() dto: RecognizeDto, @UploadedFile() file: Express.Multer.File) {
     return this.s.call('/api/phoneme/recognize', { method: 'POST', body: this.s.form(file, { ...dto }) });
   }
@@ -100,9 +107,10 @@ export class PhonemeController {
   }
 
   /** 인식(목표 없음) → 비교 → 분석을 한 번에. 응답에 단계별 결과가 따로 들어 있다 */
+  @Throttle(HEAVY)
   @Post('pronunciation/analyze')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO_BYTES } }))
+  @UseInterceptors(FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO_BYTES, files: 1 }, fileFilter: audioOnly }))
   analyze(@Body() dto: AnalyzeDto, @UploadedFile() file: Express.Multer.File) {
     const { targetText, ...rest } = dto;
     return this.s.call('/api/pronunciation/analyze', { method: 'POST', body: this.s.form(file, { ...rest, targetText }), timeoutMs: 120_000 });
