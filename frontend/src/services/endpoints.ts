@@ -1,4 +1,5 @@
 import { api, API_URL } from './api';
+import { withVoiceConsent } from './voiceConsent';
 import { useAuth } from '@/stores/auth';
 import type {
   Attempt,
@@ -61,7 +62,7 @@ export const attemptsApi = {
     fd.append('durationMs', String(Math.round(meta.durationMs)));
     fd.append('device', navigator.userAgent.slice(0, 190));
     fd.append('audio', wav, 'recording.wav');
-    return api<Attempt>('/attempts', { method: 'POST', body: fd });
+    return withVoiceConsent(() => api<Attempt>('/attempts', { method: 'POST', body: fd }));
   },
   get: (id: string) => api<Attempt>(`/attempts/${id}`),
   list: (sound?: string, limit = 30) => api<Attempt[]>(`/attempts?limit=${limit}${sound ? `&sound=${encodeURIComponent(sound)}` : ''}`),
@@ -176,7 +177,7 @@ export const scriptsApi = {
     fd.append('slideTo', String(slideTo));
     fd.append('freeSpeech', String(freeSpeech));
     fd.append('audio', audio, name);
-    return api<{ id: string }>(`/scripts/${id}/runs`, { method: 'POST', body: fd });
+    return withVoiceConsent(() => api<{ id: string }>(`/scripts/${id}/runs`, { method: 'POST', body: fd }));
   },
   run: (id: string) => api<{ id: string; status: string; result: any; error: string | null; slideFrom: number; slideTo: number; durationMs: number; doc: { title: string; slides: { n: number; text: string }[] } }>(`/script-runs/${id}`),
 };

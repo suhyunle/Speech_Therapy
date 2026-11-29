@@ -1,4 +1,5 @@
 'use client';
+import { VoiceConsentHost } from '@/features/record/VoiceConsentHost';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -22,6 +23,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <OfflineManager />
+      <VoiceConsentHost />
       <AuthGate>{children}</AuthGate>
     </QueryClientProvider>
   );
