@@ -22,14 +22,14 @@ export function PhoneticPanel({ p }: { p: PhoneticResult }) {
     <Card className="mx-5 mt-3 flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-bold">{primary ? '어떻게 들었나요 · 소리 모델' : '소리 모델이 들은 것 (시험 중 · 참고용)'}</span>
-        {!primary && <span className="text-[11px] text-muted">위: 정답 · 아래: 내 소리</span>}
+        {!primary && <span className="text-[11px] text-muted">위: 표준 발음 · 아래: 들린 소리</span>}
       </div>
       {!primary && (
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(shown.length, 6)}, minmax(0, 1fr))` }}>
         {shown.map((s, i) => {
           const t = CELL[s.verdict];
           return (
-            <div key={i} className="flex flex-col items-center gap-1" aria-label={`정답 ${show(s.jamo)}, ${t.label}${s.heardAs ? `, ${show(s.heardAs)}처럼 들림` : ''}`}>
+            <div key={i} className="flex flex-col items-center gap-1" aria-label={`표준 발음 ${show(s.jamo)}, ${t.label}${s.heardAs ? `, ${show(s.heardAs)}처럼 들림` : ''}`}>
               <span className="flex h-9 w-full items-center justify-center rounded-xl bg-bg font-jua text-[20px]">{show(s.jamo)}</span>
               <span className={cx('flex h-9 w-full items-center justify-center rounded-xl font-jua text-[20px]', t.cell)}>
                 {s.verdict === 'same' ? show(s.jamo) : s.verdict === 'different' ? show(s.heardAs) : `${show(s.jamo)}?`}

@@ -12,7 +12,7 @@ export const ISSUE_TEXT: Record<string, { title: string; steps: string[] }> = {
   too_short: { title: '말소리가 너무 짧았어요', steps: ['버튼을 누르고 끝까지 이어서 말해요', '다 말한 뒤에 멈춤을 눌러요'] },
   clipped: { title: '소리가 너무 커서 깨졌어요', steps: ['입에서 조금 떨어져요', '평소 크기로 말해요'] },
   noisy: { title: '주변이 시끄러워요', steps: ['조용한 곳으로 옮겨요', 'TV·음악을 잠깐 꺼요'] },
-  mismatch: { title: '다른 말처럼 들렸어요', steps: ['정답 단어를 한 번 더 보고', '천천히 다시 말해요'] },
+  mismatch: { title: '다른 말처럼 들렸어요', steps: ['목표 단어를 한 번 더 보고', '천천히 다시 말해요'] },
 };
 
 /** 실시간 크기 막대 (기기 계산, 표시용) */
@@ -158,7 +158,7 @@ export function Analyzing({ target }: { target?: string }) {
   return (
     <div className="flex flex-col items-center gap-4 py-4" role="status" aria-live="polite">
       {target && <span className="font-jua text-[40px] text-brand">{target}</span>}
-      <h2 className="text-center font-jua text-[22px]">내 소리를 정답과 비교하고 있어요...</h2>
+      <h2 className="text-center font-jua text-[22px]">들린 소리를 표준 발음과 비교하고 있어요...</h2>
       <div className="h-3 w-full overflow-hidden rounded-full bg-line">
         <div className="animate-bar h-full rounded-full bg-brand" />
       </div>

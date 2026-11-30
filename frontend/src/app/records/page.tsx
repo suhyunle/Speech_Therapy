@@ -42,7 +42,7 @@ export default function RecordsPage() {
                           {i === 0 ? '처음' : '지금'} · {new Date(x.at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}
                         </span>
                         <Heard target={x.target} heard={x.heard} className="font-jua text-[24px]" />
-                        <span className="text-[11px] text-sub">정답 {x.target}</span>
+                        <span className="text-[11px] text-sub">목표 {x.target}</span>
                       </Link>
                     ) : (
                       <span key={i} className="flex items-center justify-center rounded-2xl border-2 border-dashed border-line2 p-3 text-xs text-muted">

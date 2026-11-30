@@ -29,7 +29,7 @@ export default function ScriptHome() {
       <div className="flex flex-col gap-1 px-6 pt-10 lg:px-0 lg:pt-4">
         <span className="text-[13px] font-bold text-brand-dark">자유 연습 · 내 글로</span>
         <h1 className="font-jua text-[28px] leading-tight lg:text-[32px]">발표자료를 올리고 그대로 읽어보세요</h1>
-        <p className="text-sm leading-relaxed text-sub">올린 글이 정답이 돼요. 길게 읽어도 문장마다 맞춰보고, 달라진 발음을 짚어드려요.</p>
+        <p className="text-sm leading-relaxed text-sub">올린 글이 기준이 돼요. 길게 읽어도 문장마다 맞춰보고, 달라진 발음을 짚어드려요.</p>
       </div>
       <div className="flex flex-col gap-4 px-5 pb-10 pt-4 lg:grid lg:grid-cols-[1.3fr_1fr] lg:items-start lg:px-0">
         <div className="flex flex-col gap-3">

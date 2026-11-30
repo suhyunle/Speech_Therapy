@@ -38,7 +38,7 @@ export default function WelcomePage() {
       </main>
     );
 
-  const points = ['4분 진단으로 아는 소리는 건너뛰어요', '그림으로 혀와 입술 위치를 배워요', '말하면 실제로 낸 소리를 보여줘요'];
+  const points = ['4분 진단으로 아는 소리는 건너뛰어요', '그림으로 혀와 입술 위치를 배워요', '말하면 들린 소리를 그대로 보여줘요'];
   return (
     <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-bg px-7 pb-8 pt-16">
       <div className="flex flex-1 flex-col justify-center gap-6">

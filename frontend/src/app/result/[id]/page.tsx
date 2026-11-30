@@ -30,7 +30,7 @@ function Grid({ ops }: { ops: Op[] }) {
       {shown.map((o, i) => {
         const t = TYPE_LABEL[o.type];
         return (
-          <div key={i} className="flex flex-col items-center gap-1" aria-label={`정답 ${o.target?.symbol ?? '없음'}, 내 소리 ${o.got?.symbol ?? '없음'}, ${t.label}`}>
+          <div key={i} className="flex flex-col items-center gap-1" aria-label={`표준 발음 ${o.target?.symbol ?? '없음'}, 들린 소리 ${o.got?.symbol ?? '없음'}, ${t.label}`}>
             <span className="flex h-9 w-full items-center justify-center rounded-xl bg-bg font-jua text-[20px]">{o.target?.symbol ?? '·'}</span>
             <span className={cx('flex h-9 w-full items-center justify-center rounded-xl font-jua text-[20px]', t.cell)}>{o.type === 'unsure' ? `${o.target?.symbol}?` : o.got?.symbol ?? '—'}</span>
             <span className={cx('text-[11px] font-bold', t.text)}>{t.label}</span>
@@ -125,14 +125,15 @@ function Result() {
       </div>
       <section aria-label="들린 대로" className="mx-5 mt-3.5 flex items-center justify-between gap-2.5 rounded-[22px] bg-ink px-[18px] py-3 text-white">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-bold text-[#C8C5DD]">정답</span>
+          <span className="text-[11px] font-bold text-[#C8C5DD]">목표</span>
           <span className="font-jua text-[28px]">{at.targetText}</span>
+          {at.targetPronunciation && at.targetPronunciation !== at.targetText && <span className="text-[12px] text-[#C8C5DD]">표준 발음 [{at.targetPronunciation}]</span>}
         </div>
         <Svg size={22} stroke={2.6} className="text-[#C8C5DD]">
           {Icon.next}
         </Svg>
         <div className="flex flex-col items-end gap-0.5">
-          <span className="text-[11px] font-bold text-[#C8C5DD]">실제로 낸 소리</span>
+          <span className="text-[11px] font-bold text-[#C8C5DD]">들린 소리</span>
           <Heard target={at.targetText} heard={at.heard} className="font-jua text-[28px]" />
         </div>
       </section>
@@ -141,7 +142,7 @@ function Result() {
         <Card className="mx-5 mt-3 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-bold">한 소리씩 비교</span>
-            <span className="text-[11px] text-muted">위: 정답 · 아래: 내 소리</span>
+            <span className="text-[11px] text-muted">위: 표준 발음 · 아래: 들린 소리</span>
           </div>
           <Grid ops={r.phonemes.ops} />
           {r.acousticChecks && r.acousticChecks.length > 0 && (

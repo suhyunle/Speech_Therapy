@@ -174,8 +174,8 @@ export function Landing() {
         <div className="grid gap-4 lg:grid-cols-2">
           <article className="flex flex-col gap-3 rounded-[28px] bg-white p-6 shadow-card lg:row-span-2">
             <span className="text-sm font-bold text-coral-ink">들린 대로</span>
-            <h3 className="font-jua text-[26px]">받아쓰기가 아니라 정답과 비교하기</h3>
-            <p className="text-[15px] leading-relaxed text-sub">보통 음성인식은 ‘무슨 말을 하려 했나’를 맞히는 게 목표라, “오머니”라고 해도 “어머니”로 고쳐 적어요. 말랑말랑은 정답을 이미 알고 시작해요. 실제로 낸 소리를 정답과 한 소리씩 맞대어 보고, 바뀐 소리·빠진 소리·더해진 소리를 짚어줘요.</p>
+            <h3 className="font-jua text-[26px]">고쳐 적지 않고 표준 발음과 비교하기</h3>
+            <p className="text-[15px] leading-relaxed text-sub">보통 음성인식은 ‘무슨 말을 하려 했나’를 맞히는 게 목표라, “오머니”라고 해도 “어머니”로 고쳐 적어요. 말랑말랑은 들린 소리를 고치지 않고 그대로 적어요. 그다음 표준 발음과 한 소리씩 맞대어 보고, 바뀐 소리·빠진 소리·더해진 소리를 짚어줘요.</p>
             <dl className="grid grid-cols-[90px_1fr] gap-y-2 rounded-2xl bg-bg p-4 font-jua text-[22px]">
               <dt className="text-sm font-sans font-bold text-muted">목표</dt>
               <dd>어머니</dd>
